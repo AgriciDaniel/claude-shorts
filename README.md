@@ -35,7 +35,7 @@ Claude Code guides you through a 10-step interactive pipeline:
 ## Prerequisites
 
 - **FFmpeg** (system package)
-- **Python 3.10+**
+- **Python 3.9+**
 - **Node.js 18+**
 - **Claude Code** (CLI)
 - **NVIDIA GPU** recommended (for CUDA transcription + NVENC encoding)
@@ -53,6 +53,18 @@ bash setup.sh
 # Install as a Claude Code skill
 bash install.sh
 ```
+
+### macOS (Apple silicon)
+
+```bash
+git clone https://github.com/AgriciDaniel/claude-shorts.git
+cd claude-shorts
+brew install ffmpeg jq        # or: export SHORTS_FFMPEG_DIR=/path/to/folder/with/ffmpeg-and-ffprobe
+bash setup.sh                 # CPU PyTorch on Apple silicon
+bash install.sh
+```
+
+On first render Remotion downloads its own headless Chrome (about 90 MB).
 
 ### Windows
 

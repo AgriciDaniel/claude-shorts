@@ -2,6 +2,7 @@
 # Platform-specific FFmpeg encoding for exported shorts
 # Usage: bash scripts/export.sh --input-dir DIR --platform PLATFORM --output-dir DIR
 set -euo pipefail
+[ -n "${SHORTS_FFMPEG_DIR:-}" ] && export PATH="$SHORTS_FFMPEG_DIR:$PATH"
 
 INPUT_DIR=""
 PLATFORM="all"
@@ -157,7 +158,7 @@ for input_file in "$INPUT_DIR"/short_*.mp4; do
 done
 
 # Build JSON output
-RESULTS_JSON=$(printf '%s\n' "${RESULTS[@]}" | paste -sd ',' | sed 's/^/[/' | sed 's/$/]/')
+RESULTS_JSON=$(printf '%s\n' "${RESULTS[@]}" | paste -sd ',' - | sed 's/^/[/' | sed 's/$/]/')
 
 cat <<EOF
 {

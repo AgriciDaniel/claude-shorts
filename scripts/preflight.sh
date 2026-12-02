@@ -3,6 +3,7 @@
 # Usage: bash scripts/preflight.sh <input_file> [output_dir]
 # Output: JSON with pass/fail status and any warnings
 set -euo pipefail
+[ -n "${SHORTS_FFMPEG_DIR:-}" ] && export PATH="$SHORTS_FFMPEG_DIR:$PATH"
 
 INPUT="${1:-}"
 OUTPUT_DIR="${2:-./shorts}"
@@ -47,12 +48,12 @@ fi
 
 # Check FFmpeg
 if ! command -v ffmpeg &>/dev/null; then
-    ERRORS+=("ffmpeg not found — install with: sudo apt install ffmpeg")
+    ERRORS+=("ffmpeg not found — install ffmpeg (macOS: brew install ffmpeg, or put a static ffmpeg+ffprobe in a folder and set SHORTS_FFMPEG_DIR; Linux: sudo apt install ffmpeg)")
 fi
 
 # Check ffprobe
 if ! command -v ffprobe &>/dev/null; then
-    ERRORS+=("ffprobe not found — install with: sudo apt install ffmpeg")
+    ERRORS+=("ffprobe not found — install ffmpeg (macOS: brew install ffmpeg, or put a static ffmpeg+ffprobe in a folder and set SHORTS_FFMPEG_DIR; Linux: sudo apt install ffmpeg)")
 fi
 
 # Check Node.js

@@ -28,6 +28,9 @@ vertical videos with animated captions.
 
 Before starting, locate the project root:
 ```bash
+# Shell state does not persist between steps: repeat this line at the top of every Bash step.
+# SHORTS_FFMPEG_DIR is optional, for a folder holding static ffmpeg + ffprobe (e.g. macOS without Homebrew).
+[ -n "${SHORTS_FFMPEG_DIR:-}" ] && export PATH="$SHORTS_FFMPEG_DIR:$PATH"
 # Try common locations in priority order
 SHORTS_ROOT=""
 for dir in "$HOME/.claude/skills/shorts" "$HOME/.claude/skills/claude-shorts" "$HOME/claude-shorts" "$(pwd)"; do

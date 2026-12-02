@@ -1,4 +1,8 @@
+# Tested together on macOS (Apple silicon, Python 3.9) and Linux.
+# mediapipe >= 0.10.30 removed the legacy `mp.solutions` API that detect_content.py
+# and compute_reframe.py use; mediapipe 0.10.x needs numpy < 2, so OpenCV must
+# stay on a release that still supports numpy 1.x.
 faster-whisper>=1.0.0
-mediapipe>=0.10.0
-numpy>=1.24.0
-opencv-python>=4.8.0
+mediapipe>=0.10.14,<0.10.30
+numpy>=1.24.0,<2
+opencv-python>=4.8.0,<4.11
