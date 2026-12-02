@@ -3,6 +3,7 @@
 # Usage: bash scripts/validate.sh --output-dir DIR
 # Output: JSON with pass/fail per file, issues[], and summary
 set -euo pipefail
+[ -n "${SHORTS_FFMPEG_DIR:-}" ] && export PATH="$SHORTS_FFMPEG_DIR:$PATH"
 
 OUTPUT_DIR=""
 
@@ -117,7 +118,7 @@ if [ $TOTAL -eq 0 ]; then
 fi
 
 # Build JSON output
-RESULTS_JSON=$(printf '%s\n' "${RESULTS[@]}" | paste -sd ',' | sed 's/^/[/' | sed 's/$/]/')
+RESULTS_JSON=$(printf '%s\n' "${RESULTS[@]}" | paste -sd ',' - | sed 's/^/[/' | sed 's/$/]/')
 ALL_PASS="false"
 [ $FAILED -eq 0 ] && ALL_PASS="true"
 

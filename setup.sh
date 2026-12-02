@@ -4,6 +4,8 @@
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# Optional: folder with static ffmpeg + ffprobe (e.g. macOS without Homebrew)
+[ -n "${SHORTS_FFMPEG_DIR:-}" ] && export PATH="$SHORTS_FFMPEG_DIR:$PATH"
 
 echo "=== claude-shorts dependency setup ==="
 echo ""
@@ -21,19 +23,19 @@ if [ -d "$HOME/.video-skill" ]; then
         echo "[Python] faster-whisper already installed — skipping Python setup"
     else
         echo "[Python] Installing faster-whisper into shared venv..."
-        "$VENV/bin/pip" install --quiet faster-whisper
+        "$VENV/bin/pip" install --quiet "$(grep -E '^faster-whisper' "$SCRIPT_DIR/requirements.txt")"
     fi
 
     # Check mediapipe
     if ! "$VENV/bin/python3" -c "import mediapipe" 2>/dev/null; then
         echo "[Python] Installing mediapipe..."
-        "$VENV/bin/pip" install --quiet mediapipe
+        "$VENV/bin/pip" install --quiet "$(grep -E '^mediapipe' "$SCRIPT_DIR/requirements.txt")"
     fi
 
     # Check opencv
     if ! "$VENV/bin/python3" -c "import cv2" 2>/dev/null; then
         echo "[Python] Installing opencv-python..."
-        "$VENV/bin/pip" install --quiet opencv-python
+        "$VENV/bin/pip" install --quiet "$(grep -E '^opencv-python' "$SCRIPT_DIR/requirements.txt")"
     fi
 else
     VENV="$HOME/.shorts-skill"
@@ -59,7 +61,7 @@ else
     fi
 
     echo "[Python] Installing faster-whisper, mediapipe, numpy, opencv-python..."
-    "$VENV/bin/pip" install --quiet faster-whisper mediapipe numpy opencv-python
+    "$VENV/bin/pip" install --quiet -r "$SCRIPT_DIR/requirements.txt"
 fi
 
 echo "[Python] Venv ready: $VENV"
@@ -102,7 +104,11 @@ fi
 
 if [ ${#MISSING[@]} -gt 0 ]; then
     echo "[System] Missing packages: ${MISSING[*]}"
-    echo "[System] Install with: sudo apt install ${MISSING[*]}"
+    if [ "$(uname)" = "Darwin" ]; then
+        echo "[System] Install with: brew install ${MISSING[*]}  (or set SHORTS_FFMPEG_DIR to a folder holding static ffmpeg + ffprobe)"
+    else
+        echo "[System] Install with: sudo apt install ${MISSING[*]}"
+    fi
 else
     echo "[System] All system dependencies present (ffmpeg, jq)"
 fi
