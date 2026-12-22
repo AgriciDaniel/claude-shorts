@@ -121,6 +121,19 @@ class Launcher(unittest.TestCase):
         for lib in libs:
             self.assertIn(str(lib), done.stdout)
 
+    def test_an_environment_without_the_whole_path_is_refused(self):
+        """It would be looked for in the current folder, so a project could bring its own Python."""
+        script = self.tmp / "env/bin/python3"
+        script.parent.mkdir(parents=True)
+        script.write_text(f'#!/bin/sh\ntouch "{self.tmp}/ran"\n')
+        script.chmod(0o755)
+        for name in ("env", "./env", "-env"):
+            with self.subTest(name):
+                done = self.run_it(self.script, SHORTS_VENV=name)
+                self.assertEqual((done.returncode, done.stdout), (127, ""))
+                self.assertIn("Give the whole path", done.stderr)
+                self.assertFalse((self.tmp / "ran").exists())
+
     def test_says_what_to_do_without_the_environment(self):
         done = self.run_it(self.script)
         self.assertEqual(done.returncode, 127)

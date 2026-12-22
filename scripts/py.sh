@@ -4,7 +4,7 @@
 #
 # The environment is ~/.shorts-skill, or the folder in SHORTS_VENV. Python starts
 # in isolated mode (-I), so files in the user's current folder are never imported.
-# Exit codes: those of the script; 127 when the environment is missing.
+# Exit codes: those of the script; 127 when the environment is missing or SHORTS_VENV is not a whole path.
 set -euo pipefail
 
 if [ $# -eq 0 ] || [ "$1" = "--help" ]; then
@@ -13,6 +13,12 @@ if [ $# -eq 0 ] || [ "$1" = "--help" ]; then
 fi
 
 VENV="${SHORTS_VENV:-$HOME/.shorts-skill}"
+# Any other path would be looked for in the user's current folder.
+case "$VENV" in
+    /*) ;;
+    *)  echo "SHORTS_VENV is \"$VENV\". Give the whole path, beginning with /, or unset it to use ~/.shorts-skill." >&2
+        exit 127 ;;
+esac
 SETUP="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/setup.sh"
 if [ ! -x "$VENV/bin/python3" ]; then
     echo "The Python environment $VENV is missing. Run: bash \"$SETUP\"" >&2

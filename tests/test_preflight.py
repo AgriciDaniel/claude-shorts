@@ -148,6 +148,10 @@ class Preflight(Case):
             self.assertIn(f'bash "{self.root}/setup.sh"', error)
         got = self.check(name, passes=False, SHORTS_VENV=str(self.tmp / "nothing"))
         self.assertEqual(got["venv"], "none")
+        # "env" is there and works, but only seen from this folder.
+        got = self.check(name, passes=False, SHORTS_VENV="env")
+        self.assertEqual(got["venv"], "none")
+        self.assertIn("Give the whole path", got["errors"][-1])
 
     def test_existing_exports_are_mentioned(self):
         (self.tmp / "-out").mkdir()

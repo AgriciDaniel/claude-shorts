@@ -112,7 +112,10 @@ elif [ -z "$(find "$ROOT/remotion/node_modules/.remotion" -type f \( -name chrom
 fi
 
 VENV="${SHORTS_VENV:-$HOME/.shorts-skill}"
-if [ ! -x "$VENV/bin/python3" ]; then
+if [ "${VENV#/}" = "$VENV" ]; then
+    ERRORS+=("SHORTS_VENV is \"$VENV\". Give the whole path, beginning with /, or unset it to use ~/.shorts-skill")
+    VENV=none
+elif [ ! -x "$VENV/bin/python3" ]; then
     ERRORS+=("The Python environment $VENV is missing. $SETUP")
     VENV=none
 else
