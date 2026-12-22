@@ -14,7 +14,7 @@ Thanks to @blazardsky (#12, #13), @dan-dance (#14) and @Mandrilsquad1441 (#15). 
 
 ### Changed: what you may have to do
 
-- **Every video gets its own private run folder.** The shared folder `/tmp/claude-shorts` is gone. `SHORTS_TMP` still works and now names the folder in which run folders are made.
+- **Every video gets its own private run folder.** The shared folder `/tmp/claude-shorts` is no longer used. `SHORTS_TMP` still works and now names the folder in which run folders are made.
 - **Cleaning up needs your approval.** The skill shows which files it would delete. After `install.sh`, you approve with one command in a terminal window of your own; as a plugin, Claude Code asks you. Only files that the run made are deleted. `uninstall.sh` asks too, and keeps files you added or changed.
 - **The skill no longer uses `~/.video-skill`.** It has its own environment, `~/.shorts-skill`, or the folder in `SHORTS_VENV`. Your `~/.video-skill` is not touched.
 - **Node.js 22 or newer.** Older versions get a warning, because they no longer get security updates.
