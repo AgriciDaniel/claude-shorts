@@ -31,6 +31,34 @@ COPY = ["-c", "copy"]
 ENCODE = ["-c:v", "libx264", "-crf", "16", "-preset", "fast", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "192k"]
 
 
+def stands_still(video, media, start):
+    """Does the cut begin while the picture stands still, with pictures left out? None, or the reason in words.
+
+    A copy of such a part has the right length, but the still time at its start gets lost in the render,
+    and the picture runs seconds ahead of the sound. The average over the whole video finds recordings
+    that often stand still. One still part in a long video needs a look at the pictures around the cut.
+    """
+    fps = media["fps"]
+    if fps and media["average_fps"] and media["average_fps"] < 0.9 * fps:
+        return "the picture often stands still, with pictures left out"
+    try:
+        # From the key frame before the cut to 10 seconds after it.
+        found = subprocess.run(
+            ["ffprobe", "-v", "error", "-select_streams", "V:0", "-read_intervals", f"{start:.3f}%+10",
+             "-show_entries", "packet=pts_time:format=start_time", "-of", "json", str(video)],
+            capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=120)
+        data = json.loads(found.stdout)
+        first = float(data["format"].get("start_time") or 0)
+        times = sorted(float(p["pts_time"]) - first for p in data["packets"] if "pts_time" in p)
+    except (OSError, subprocess.TimeoutExpired, ValueError, KeyError) as exc:
+        raise RunError(f"the pictures around the cut cannot be read ({type(exc).__name__})") from exc
+    before = max((t for t in times if t <= start), default=start)
+    after = min((t for t in times if t > start), default=start + 10)
+    if after - before > 2.5 / (fps or 30):
+        return f"the picture stands still for {after - before:.1f} s where this segment begins"
+    return None
+
+
 def encoding(media, start, end):
     """Arguments that encode a clip with an even frame rate, and that hold a picture for as long as it stands.
 
@@ -96,6 +124,8 @@ def extract(video, media, seg, target):
         try:
             if media["video"] not in COPY_VIDEO or media["audio"] not in COPY_AUDIO:
                 raise RunError(f"{media['video']} with {media['audio']} does not fit in an MP4 file")
+            if still := stands_still(video, media, start):
+                raise RunError(still)
             made = cut(video, start, end, COPY, part, 300)
         except RunError as exc:
             done.update(method="encoded", reason=str(exc))

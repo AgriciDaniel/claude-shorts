@@ -94,6 +94,23 @@ class Extract(unittest.TestCase):
                 with self.subTest(clip=number, second=second):
                     self.assertAlmostEqual(self.level(clip, second), frame, delta=2)
 
+    def test_a_cut_that_starts_in_a_still_part_shows_the_right_picture(self):
+        """A copy has the right length there, but the picture runs ahead of the sound when it is rendered."""
+        for name, moving, segment, seen in (
+                ("mostly still", "lt(mod(t,6),1)", (9.3, 12.9), {0: 69, 2: 69, 3.2: 125}),
+                ("one still part, so the average rate is nearly full", "lt(t,7)+gt(t,8.5)", (7.5, 14), {0: 69, 0.8: 69, 2: 95, 5: 125})):
+            with self.subTest(name):
+                shutil.rmtree(self.clips, ignore_errors=True)
+                still = self.tmp / "still.mp4"
+                ff("-i", self.video, "-vf", f"select='{moving}'", "-fps_mode", "vfr", "-c:v", "libx264", "-g", "40", "-crf", "1",
+                   "-c:a", "copy", still)
+                done = self.explicit(still, {"id": 1, "start": segment[0], "end": segment[1]})
+                clip = json.loads(done.stdout)["clips"][0]
+                self.assertEqual(clip["method"], "encoded")
+                self.assertIn("stands still", clip["reason"])
+                for second, frame in seen.items():
+                    self.assertAlmostEqual(self.level(clip["clip"], second), frame, delta=2, msg=f"second {second}")
+
     def test_odd_sizes_can_be_encoded(self):
         odd = self.tmp / "odd.webm"
         ff("-t", "6", "-i", self.video, "-vf", "scale=65:37", "-c:v", "libvpx-vp9", "-pix_fmt", "yuv444p", "-c:a", "libvorbis", odd)

@@ -52,7 +52,7 @@ def rate(text):
 def probe_video(path):
     """Length in seconds, and codec and length (None when not stored) of the first picture and sound stream.
 
-    "fps" is the rate of the recording. When pictures are left out while nothing moves, the average is lower.
+    "fps" is the rate of the recording. When pictures are left out while nothing moves, "average_fps" is lower.
     """
     # An absolute path cannot be taken for an option or a protocol.
     path = str(Path(path).resolve())
@@ -71,7 +71,7 @@ def probe_video(path):
     if result.returncode != 0 or not info.get("streams"):
         reason = result.stderr.strip().splitlines()[-1:] or ["no picture or sound found"]
         raise RunError(f"{path} cannot be read as a video ({reason[0]}). Check that the file is complete")
-    found = {"video": None, "audio": None, "video_sec": None, "audio_sec": None, "fps": None}
+    found = {"video": None, "audio": None, "video_sec": None, "audio_sec": None, "fps": None, "average_fps": None}
     for stream in info["streams"]:
         kind = stream.get("codec_type")
         cover = stream.get("disposition", {}).get("attached_pic")
@@ -80,6 +80,7 @@ def probe_video(path):
             if kind == "video":
                 rates = [rate(stream.get(name)) for name in ("r_frame_rate", "avg_frame_rate")]
                 found["fps"] = next((r for r in rates if r and 1 <= r <= 240), None)
+                found["average_fps"] = rates[1]
             try:
                 found[kind + "_sec"] = float(stream["duration"])
             except (KeyError, ValueError):
