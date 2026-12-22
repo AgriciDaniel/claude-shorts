@@ -12,6 +12,9 @@ Thanks to @blazardsky (#12, #13), @dan-dance (#14) and @Mandrilsquad1441 (#15). 
 2. If you once installed version 1.0.0, its folder `~/.claude/skills/claude-shorts` is still active beside this one. `install.sh` names it and shows the command that moves it away. It does not touch it.
 3. Restart Claude Code.
 
+**To go back to 1.1.0** (commit `a369fad`): run `bash ~/.claude/skills/shorts/uninstall.sh`, then in your clone `git checkout a369fad && bash install.sh`, and `npm ci` in `~/.claude/skills/shorts/remotion`. If you have a `~/.shorts-skill.old-DATE`, delete `~/.shorts-skill` and give the old one that name again.
+Without that old environment, or a `~/.video-skill` that still works, there is no way back: a new setup of 1.1.0 fails, for the reasons under "Fixed".
+
 ### Changed: what you may have to do
 
 - **Every video gets its own private run folder.** The shared folder `/tmp/claude-shorts` is no longer used. `SHORTS_TMP` still works and now names the folder in which run folders are made.
