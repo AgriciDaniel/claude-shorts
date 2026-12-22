@@ -73,6 +73,33 @@ class Extract(unittest.TestCase):
         self.assertEqual({k: probe_video(clip)[k] for k in ("video", "audio")}, {"video": "h264", "audio": "aac"})
         self.assertAlmostEqual(self.first_frame(clip), 74, delta=2)
 
+    def level(self, clip, second):
+        """The brightness number of the picture that is seen at this second."""
+        gray = ff("-i", clip, "-vf", f"trim=start={second},format=yuv420p,extractplanes=y", "-frames:v", "1", "-f", "rawvideo", "-")
+        return gray[len(gray) // 2] - 16
+
+    def test_a_picture_that_stands_still_keeps_its_length(self):
+        """Screen recorders write a frame only when something moves. Here nothing does from second 6 to 16."""
+        still = self.tmp / "still.mp4"
+        ff("-i", self.video, "-vf", "select='lt(t,6)+gt(t,16)'", "-fps_mode", "vfr", "-c:v", "libx264", "-g", "40", "-crf", "1",
+           "-c:a", "copy", still)
+        done = self.explicit(still, {"id": 1, "start": 4, "end": 12}, {"id": 2, "start": 8, "end": 14}, {"id": 3, "start": 9, "end": 18})
+        self.assertEqual(done.returncode, 0, done.stderr)
+        for number, length, at in ((1, 8, {0.5: 45, 7: 59}), (2, 6, {0: 59, 5: 59}), (3, 9, {0: 59, 6: 59, 8: 170})):
+            clip = self.clips / f"clip_{number:02d}.mp4"
+            media = probe_video(clip)
+            self.assertAlmostEqual(media["duration"], length, delta=0.2)
+            self.assertAlmostEqual(media["video_sec"], length, delta=0.2)
+            for second, frame in at.items():
+                with self.subTest(clip=number, second=second):
+                    self.assertAlmostEqual(self.level(clip, second), frame, delta=2)
+
+    def test_odd_sizes_can_be_encoded(self):
+        odd = self.tmp / "odd.webm"
+        ff("-t", "6", "-i", self.video, "-vf", "scale=65:37", "-c:v", "libvpx-vp9", "-pix_fmt", "yuv444p", "-c:a", "libvorbis", odd)
+        done = self.explicit(odd, {"id": 1, "start": 1, "end": 5})
+        self.assertEqual(done.returncode, 0, done.stderr)
+
     def test_a_failed_clip_is_an_error_and_leaves_no_old_one(self):
         """The picture ends after 5 seconds here, so the second clip has none."""
         short = self.tmp / "short.mp4"
@@ -83,6 +110,8 @@ class Extract(unittest.TestCase):
         shorts_run.write_json(run.path("snapped"), {"segments": [{"id": 1, "start": 0, "end": 4}, {"id": 2, "start": 12, "end": 18}],
                                                     "style": "bold", "platform": "all", "content_type": "screen"})
         done = self.cli("--run", run.dir)
+        held = self.explicit(short, {"id": 1, "start": 2, "end": 9})
+        self.assertIn("the picture of the video ends at 5", json.loads(held.stdout)["clips"][0]["note"])
         self.assertEqual((done.returncode, done.stdout), (1, ""))
         error = json.loads(done.stderr.strip().splitlines()[-1])
         self.assertEqual(([c["id"] for c in error["clips"]], [f["id"] for f in error["failed"]]), ([1], [2]))

@@ -40,8 +40,20 @@ YOUTUBE_OVER_A_MINUTE = ("is longer than 60 seconds. YouTube blocks a Short over
                          "contains music or other content that someone claims. Without such music it is fine")
 
 
+def rate(text):
+    """A number from a fraction such as 30000/1001, or None."""
+    try:
+        above, below = str(text).split("/")
+        return float(above) / float(below)
+    except (ValueError, ZeroDivisionError):
+        return None
+
+
 def probe_video(path):
-    """Length in seconds, and codec and length (None when not stored) of the first picture and sound stream."""
+    """Length in seconds, and codec and length (None when not stored) of the first picture and sound stream.
+
+    "fps" is the rate of the recording. When pictures are left out while nothing moves, the average is lower.
+    """
     # An absolute path cannot be taken for an option or a protocol.
     path = str(Path(path).resolve())
     if not Path(path).is_file():
@@ -49,7 +61,7 @@ def probe_video(path):
     try:
         result = subprocess.run(
             ["ffprobe", "-v", "error", "-show_entries",
-             "format=duration:stream=codec_type,codec_name,duration:stream_disposition=attached_pic", "-of", "json", path],
+             "format=duration:stream=codec_type,codec_name,duration,avg_frame_rate,r_frame_rate:stream_disposition=attached_pic", "-of", "json", path],
             capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60)
         info = json.loads(result.stdout or "{}")
     except FileNotFoundError as exc:
@@ -59,12 +71,15 @@ def probe_video(path):
     if result.returncode != 0 or not info.get("streams"):
         reason = result.stderr.strip().splitlines()[-1:] or ["no picture or sound found"]
         raise RunError(f"{path} cannot be read as a video ({reason[0]}). Check that the file is complete")
-    found = {"video": None, "audio": None, "video_sec": None, "audio_sec": None}
+    found = {"video": None, "audio": None, "video_sec": None, "audio_sec": None, "fps": None}
     for stream in info["streams"]:
         kind = stream.get("codec_type")
         cover = stream.get("disposition", {}).get("attached_pic")
         if kind in ("video", "audio") and not found[kind] and not cover:
             found[kind] = stream.get("codec_name", "unknown")
+            if kind == "video":
+                rates = [rate(stream.get(name)) for name in ("r_frame_rate", "avg_frame_rate")]
+                found["fps"] = next((r for r in rates if r and 1 <= r <= 240), None)
             try:
                 found[kind + "_sec"] = float(stream["duration"])
             except (KeyError, ValueError):

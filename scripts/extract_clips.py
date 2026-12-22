@@ -31,12 +31,26 @@ COPY = ["-c", "copy"]
 ENCODE = ["-c:v", "libx264", "-crf", "16", "-preset", "fast", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "192k"]
 
 
+def encoding(media, start, end):
+    """Arguments that encode a clip with an even frame rate, and that hold a picture for as long as it stands.
+
+    Screen recorders leave pictures out while nothing moves. So reading begins at the key frame before
+    the cut (-noaccurate_seek), "fps" shows the picture that stood there at the start, and "tpad" holds
+    the last one until the end. H.264 needs even sizes.
+    """
+    length = f"{end - start:.3f}"
+    picture = (f"fps={media['fps'] or 30:.6f}:start_time=0,tpad=stop_mode=clone:stop_duration={length},"
+               "scale=trunc(iw/2)*2:trunc(ih/2)*2")
+    return ["-vf", picture, "-af", "atrim=start=0", "-t", length, *ENCODE]
+
+
 def cut(video, start, end, codecs, target, timeout):
     """Write one clip and return what ffprobe finds in it, or raise RunError with the reason."""
     try:
         # -ss before -i: only this order is exact and fast for a copy.
+        where = ["-ss", f"{start:.3f}", "-to", f"{end:.3f}"] if codecs is COPY else ["-noaccurate_seek", "-ss", f"{start:.3f}"]
         result = subprocess.run(
-            ["ffmpeg", "-nostdin", "-v", "error", "-y", "-ss", f"{start:.3f}", "-to", f"{end:.3f}", "-i", str(video),
+            ["ffmpeg", "-nostdin", "-v", "error", "-y", *where, "-i", str(video),
              "-map", "0:V:0", "-map", "0:a:0", "-map_chapters", "-1", *codecs, str(target)],
             capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=timeout)
     except FileNotFoundError as exc:
@@ -48,7 +62,8 @@ def cut(video, start, end, codecs, target, timeout):
     # ffprobe follows the edit list, so this is the length that plays, not the extra picture.
     clip = probe_video(target)
     if not clip["video"] or not clip["audio"]:
-        raise RunError("the clip has no " + ("sound" if clip["video"] else "picture"))
+        raise RunError("the clip has no sound" if clip["video"] else
+                       "the clip has no picture: in the video, no new picture comes after the start of this segment")
     # The picture on its own too: a video whose picture stops early still gives a file with full sound.
     for what, length in (("clip", clip["duration"]), ("picture of the clip", clip["video_sec"] or clip["duration"])):
         if abs(length - (end - start)) > 1:
@@ -85,13 +100,15 @@ def extract(video, media, seg, target):
         except RunError as exc:
             done.update(method="encoded", reason=str(exc))
             print(f"Clip {seg['id']} is encoded again: {exc}", file=sys.stderr, flush=True)
-            made = cut(video, start, end, ENCODE, part, 300 + 40 * (end - start))
+            made = cut(video, start, end, encoding(media, start, end), part, 300 + 40 * (end - start))
         os.replace(part, target)
     finally:
         part.unlink(missing_ok=True)
     done["duration"] = round(made["duration"], 3)
     if made["audio_sec"] and made["audio_sec"] < end - start - 1:
         done["note"] = f"the sound ends after {made['audio_sec']:.1f} s"
+    elif media["video_sec"] and media["video_sec"] < end - 1:
+        done["note"] = f"the picture of the video ends at {media['video_sec']:.1f} s, and its last picture stands from there on"
     return done
 
 
