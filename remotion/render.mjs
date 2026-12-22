@@ -182,6 +182,7 @@ async function main() {
             serveUrl,
             codec: "h264",
             crf: 18,
+            colorSpace: "bt709",
             outputLocation: outputPath,
             inputProps,
             puppeteerInstance: browser,
