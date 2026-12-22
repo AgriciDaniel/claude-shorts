@@ -1,0 +1,121 @@
+"""Corrections are applied by code: spaces and times survive, nothing is removed by accident.
+
+Run: python3 -m unittest discover -s tests -v
+"""
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "scripts"))
+import clean_captions  # noqa: E402
+import shorts_run  # noqa: E402
+
+
+class Clean(unittest.TestCase):
+    def words(self, text, remove=(), replace=None, language="en"):
+        texts = [" " + w for w in text.split()]
+        new = clean_captions.clean(texts, set(remove), replace or {}, language)
+        return "".join(t for t in new if t is not None).strip()
+
+    def test_a_sentence_mark_moves_to_the_word_before(self):
+        self.assertEqual(self.words("It works, um. Then stop.", [2]), "It works. Then stop.")
+        self.assertEqual(self.words("Is it right? Yes.", [2]), "Is it? Yes.")
+        self.assertEqual(self.words("It works. Um. Then stop.", [2]), "It works. Then stop.")
+
+    def test_the_next_word_gets_a_capital_when_a_sentence_began(self):
+        self.assertEqual(self.words("Um, so we begin.", [0]), "So we begin.")
+        self.assertEqual(self.words("Done. Um, iPhone sales grew.", [1]), "Done. iPhone sales grew.")
+        self.assertEqual(self.words("said no. But then we left", [1, 2]), "said. Then we left")
+        self.assertEqual(self.words("the U.S. um, government", [2]), "the U.S. government")
+        self.assertEqual(self.words("we, um, left", [1]), "we, left")
+
+    def test_replacements_keep_the_leading_space_rule_of_the_word(self):
+        self.assertEqual(clean_captions.clean([" Free", " habits"], set(), {0: "Three"}, "en"), [" Three", " habits"])
+        self.assertEqual(clean_captions.clean(["今日", "は"], set(), {0: "昨日"}, "ja"), ["昨日", "は"])
+        self.assertEqual(clean_captions.clean(["今日", "は"], set(), {0: "昨日"}), ["昨日", "は"])
+
+    def test_lost_spaces_are_restored(self):
+        self.assertEqual(clean_captions.clean(["We", "sell", "-off", "it"], set(), {}, "en"), [" We", " sell", "-off", " it"])
+
+    def test_only_sounds_count_as_fillers(self):
+        texts = [" Um,", " uh", " Hmm.", " ERM", " uhm", " like", " right", " actually", " umbrella", " Uh", "-huh"]
+        self.assertEqual([i for i in range(len(texts)) if clean_captions.is_filler(texts, i)], [0, 1, 2, 3, 4])
+
+
+class CommandLine(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.tmp = Path(tmp.name).resolve()
+        self.source = self.tmp / "my é transcript.json"
+        self.data = {"language": "en", "source": None, "untrusted": True, "segments": [{"start": 0, "end": 5, "text": "x"}],
+                     "captions": [{"text": " " + w, "startMs": i * 100, "endMs": i * 100 + 90} for i, w in
+                                  enumerate("Um, free habits, uh, saved my like shop. It is good now.".split())]}
+        self.source.write_text(json.dumps(self.data), encoding="utf-8")
+        self.out = self.tmp / "out.json"
+
+    def cli(self, *args):
+        return subprocess.run([sys.executable, "-I", str(ROOT / "scripts/clean_captions.py"), *map(str, args)],
+                              capture_output=True, text=True, encoding="utf-8", timeout=30, cwd=self.tmp)
+
+    def fix(self, corrections, *more):
+        path = self.tmp / "corrections.json"
+        path.write_text(json.dumps(corrections), encoding="utf-8")
+        self.out.unlink(missing_ok=True)
+        return self.cli("--transcript", self.source, "--corrections", path, "--output", self.out, *more)
+
+    def test_corrections_change_text_only(self):
+        done = self.fix({"remove": [6], "replace": {"1": "Three"}})
+        self.assertEqual(done.returncode, 0, done.stderr)
+        made = json.loads(self.out.read_text("utf-8"))
+        self.assertEqual("".join(c["text"] for c in made["captions"]), " Three habits, saved my shop. It is good now.")
+        self.assertEqual([c["startMs"] for c in made["captions"]], [100, 200, 400, 500, 700, 800, 900, 1000, 1100])
+        self.assertEqual({**made, "captions": 0}, {**self.data, "captions": 0})
+        said = json.loads(done.stdout)
+        self.assertEqual((said["removed_as_listed"], said["removed_fillers"], said["replaced"]), (1, 2, 1))
+        self.assertIn({"index": 1, "old": "free", "new": "Three"}, said["changed"])
+
+    def test_other_languages_keep_their_um(self):
+        self.source.write_text(json.dumps({**self.data, "language": "de"}), encoding="utf-8")
+        self.assertEqual(json.loads(self.fix({}).stdout)["words_after"], 12)
+
+    def test_refuses_bad_corrections_and_names_all_of_them(self):
+        done = self.fix({"remove": [99, [5, 2], True], "replace": {"50": "a", "1": "a\nb", "2": "x" * 41, "3": " "}, "drop": []})
+        self.assertEqual((done.returncode, self.out.exists()), (1, False))
+        self.assertEqual(len(json.loads(done.stderr)["problems"]), 8)
+
+    def test_large_removals_need_a_yes(self):
+        done = self.fix({"remove": [[1, 4]]})
+        self.assertEqual((done.returncode, self.out.exists()), (1, False))
+        self.assertIn("--allow-large", json.loads(done.stderr)["error"])
+        self.assertEqual(self.fix({"remove": [[1, 4]]}, "--allow-large").returncode, 0)
+        self.assertEqual(self.fix({"remove": [[0, 11]]}, "--allow-large").returncode, 1)
+
+    @unittest.skipIf(os.name == "nt", "run folders need Unix owners and modes")
+    def test_a_run(self):
+        video = self.tmp / "v.mp4"
+        video.write_bytes(b"x")
+        with mock.patch.dict(os.environ, {"SHORTS_TMP": str(self.tmp / "runs")}):
+            run = shorts_run.new(video)
+        shorts_run.write_json(run.path("transcript"), {**self.data, "source": run.data["input"]})
+        done = self.cli("--run", run.dir)
+        self.assertEqual(json.loads(done.stdout)["words_after"], 10, "only um and uh go without a corrections file")
+        shorts_run.write_json(run.path("corrections"), {"remove": [6]})
+        self.assertEqual(self.cli("--run", run.dir).returncode, 0)
+        os.utime(run.path("corrections"), (1, 1))
+        self.assertIn("older", self.cli("--run", run.dir).stderr)
+        run.path("corrections").unlink()
+        shorts_run.write_json(run.path("transcript"), {**self.data, "source": {"path": "/b.mp4", "size": 2, "mtime": 3}})
+        done = self.cli("--run", run.dir)
+        self.assertEqual(done.returncode, 1)
+        self.assertIn("/b.mp4", done.stderr)
+
+
+if __name__ == "__main__":
+    unittest.main()
