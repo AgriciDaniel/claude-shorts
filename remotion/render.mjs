@@ -227,7 +227,11 @@ async function renderAll(jobs, results, failed) {
   let server, browser;
   try {
     say({ action: "bundle", status: "starting" });
-    const serveUrl = await bundle({ entryPoint: path.join(HERE, "src/index.ts") });
+    // The bundler's cache in node_modules/.cache makes the next render start seconds sooner. The tests go without it.
+    const serveUrl = await bundle({
+      entryPoint: path.join(HERE, "src/index.ts"),
+      enableCaching: !process.env.SHORTS_NO_BUNDLE_CACHE,
+    });
     server = await serveClips(new Map(jobs.map((job) => [job.clipName, job.clip])));
     browser = await openBrowser("chrome", { logLevel: "error" });
 

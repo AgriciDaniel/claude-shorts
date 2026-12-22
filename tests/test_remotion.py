@@ -7,6 +7,7 @@ Run: python3 -m unittest discover -s tests -v
 """
 import array
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -21,7 +22,8 @@ GREEN = (32, 192, 64)
 
 
 def run(*args):
-    return subprocess.run([*map(str, args)], check=True, capture_output=True, timeout=90).stdout
+    env = {**os.environ, "SHORTS_NO_BUNDLE_CACHE": "1"}  # else a render writes into remotion/node_modules
+    return subprocess.run([*map(str, args)], check=True, capture_output=True, timeout=90, env=env).stdout
 
 
 def tone_start(path):

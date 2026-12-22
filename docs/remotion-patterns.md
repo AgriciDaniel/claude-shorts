@@ -14,6 +14,8 @@ and then `renderMedia()` with the same `inputProps`.
   to its own folder first. Else it would download a second one into the user's project.
 * Remotion leaves its bundle and copies of the clips in the temp folder. `render.mjs` gives it a folder of its own
   there and removes it at the end, also after Ctrl+C.
+* The bundler keeps a cache of about 250 MB in `node_modules/.cache`, so the next render starts seconds sooner. The
+  tests set `SHORTS_NO_BUNDLE_CACHE=1` and write nothing there.
 * A segment is written to `short_NN.mp4.part.mp4` and gets its name when it is whole.
 * `colorSpace: "bt709"` is set because the default of 4.x leaves the file without a color tag.
 

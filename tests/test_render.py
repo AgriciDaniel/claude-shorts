@@ -34,9 +34,17 @@ def run(*args, cwd=None, check=True, env=None):
     return done
 
 
+# py.sh needs an environment with python3; the one that runs the tests will do.
+RENDER_ENV = {"SHORTS_VENV": sys.prefix, "SHORTS_NO_BUNDLE_CACHE": "1"}
+
+
 def render(*args, env=None, **more):
-    # py.sh needs an environment with python3; the one that runs the tests will do.
-    return run("node", RENDER, *args, check=False, env={"SHORTS_VENV": sys.prefix, **(env or {})}, **more)
+    return run("node", RENDER, *args, check=False, env={**RENDER_ENV, **(env or {})}, **more)
+
+
+def bundle_cache():
+    folder = REMOTION / "node_modules/.cache"
+    return {str(p): (p.stat().st_size, p.stat().st_mtime_ns) for p in folder.rglob("*")}
 
 
 def temp_folder(case):
@@ -259,7 +267,9 @@ class RenderRun(unittest.TestCase):
         cls.folder.mkdir()
         cls.temp = tmp / "temp"
         cls.temp.mkdir()
+        before = bundle_cache()
         cls.done = render("--run", cls.job.dir, cwd=cls.folder, env={"TMPDIR": str(cls.temp)})
+        cls.cache_changed = bundle_cache() != before
         cls.lines = [json.loads(line) for line in cls.done.stderr.splitlines()]
 
     def boxes(self, number, vf):
@@ -294,6 +304,9 @@ class RenderRun(unittest.TestCase):
         left = [p.name for p in self.temp.iterdir() if p.name != "node-compile-cache"]
         self.assertEqual(left, [])
 
+    def test_no_cache_is_written_into_the_repository(self):
+        self.assertFalse(self.cache_changed, "the bundler wrote into remotion/node_modules/.cache")
+
     def test_a_stopped_render_leaves_nothing_in_the_temp_folder(self):
         # A run of its own, because this class looks at the files of the other one.
         with tempfile.TemporaryDirectory() as folder:
@@ -308,7 +321,7 @@ class RenderRun(unittest.TestCase):
             temp = tmp / "temp"
             temp.mkdir()
             process = subprocess.Popen(["node", str(RENDER), "--run", str(job.dir)], stdout=subprocess.DEVNULL, stderr=subprocess.PIPE,
-                                       env={**os.environ, "SHORTS_VENV": sys.prefix, "TMPDIR": str(temp)})
+                                       env={**os.environ, **RENDER_ENV, "TMPDIR": str(temp)})
             for line in process.stderr:
                 if json.loads(line).get("status") == "starting" and b'"render"' in line:
                     break
