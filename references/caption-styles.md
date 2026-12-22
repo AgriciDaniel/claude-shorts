@@ -1,105 +1,39 @@
-# Caption Styles — Visual Specifications
+# Caption styles
 
-Three premium caption presets for different content tones. Each uses `@remotion/captions` createTikTokStyleCaptions() for word-level timing.
+What the three styles look like. The numbers are those of `remotion/src/components/` and
+`remotion/src/styles/theme.ts`. Where text may stand is in [platform-specs.md](platform-specs.md), under "Safe zones".
 
-## Bold Style
+| | bold | bounce | clean |
+|---|---|---|---|
+| Fits | Business, teaching, motivation | Entertainment, reactions | Interviews, calm content |
+| Font | Montserrat Bold, 72 px | Bangers, 84 px | Inter Bold, 56 px |
+| Letters | CAPITALS | CAPITALS | As spoken |
+| Words at once | Usually 2 or 3 | Usually 1 or 2 | Usually 3 to 5 |
+| A page takes no new word after | 800 ms | 600 ms | 1500 ms |
+| Color | White, the word being spoken yellow (#FFD700) | One color per page, six in turn | White, the word being spoken light gray (#E0E0E0) |
+| Edge | Black outline, 3 px | Black outline, 4 px | Soft shadow |
+| Comes in with | A pop: grows from nothing, a little too large, then settles | A bounce: 70, about 110, then 100 percent | A fade of 0.2 seconds |
 
-Best for: Business, education, motivation, "guru" content.
+The six colors of bounce: cyan #00FFFF, magenta #FF00FF, lime #00FF00, yellow #FFFF00, orange #FF6600,
+pink #FF0066.
 
-| Property | Value |
-|----------|-------|
-| Font | Montserrat Bold (800 weight) |
-| Font Size | 72px |
-| Text Transform | UPPERCASE |
-| Words Per Page | 2-3 |
-| Combine Window | 800ms |
-| Text Color | White (#FFFFFF) |
-| Active Word | Yellow (#FFD700) |
-| Text Shadow | 3px solid black outline (all 4 directions) |
-| Position | Bottom: 350px from bottom edge |
-| Animation | Pop-in spring: {mass:1, damping:12, stiffness:200} |
-| Timing | Page appears at first word, disappears after last word |
+## For all three
 
-**Visual reference**: All caps, word-by-word yellow highlight, bold pop-in entrance.
+* A page has at most two lines, in the middle. If the words do not fit, the font gets a little smaller, else
+  the page is split. A single long word shrinks as far as it must.
+* A page disappears 0.3 seconds after its last word, or when the next one comes. After a silence of 0.7
+  seconds the next word starts a new page.
+* Languages without spaces between words (Chinese, Japanese, Thai, Lao, Burmese) are grouped by word too.
+* The three fonts cover Latin letters. For Greek and Cyrillic, bounce uses Montserrat or Inter. Japanese, Thai,
+  Arabic and other scripts use a font of the computer. If such text shows as boxes, install the Noto fonts
+  for that script, for example Noto Sans CJK, and render again.
 
-**Spring config explained**:
-- `damping: 12` — moderate bounce, settles in ~0.4s
-- `stiffness: 200` — snappy entrance
-- Scale goes from 0 → slight overshoot (~1.05) → 1.0
+## Hook text and progress bar
 
-## Bounce Style
+* The hook shows from 0.3 to 3.5 seconds, near the top. Line 1 is white, Montserrat, up to 48 px. Line 2 is
+  blue (#00BFFF), Inter, up to 32 px. Longer text gets a smaller font and more rows, so keep hooks short: two full lines cover the forehead of a
+  close face.
+* A picture that does not fill the height, such as a screen recording, gets a dark plate behind the hook.
+* The white progress bar is 4 px high, at the bottom edge. There is no option to turn it off.
 
-Best for: Entertainment, reactions, challenges, high-energy content.
-
-| Property | Value |
-|----------|-------|
-| Font | Bangers (Google Fonts, OFL) |
-| Font Size | 84px |
-| Text Transform | UPPERCASE |
-| Words Per Page | 1-2 |
-| Combine Window | 600ms |
-| Text Color | Rotating (see below) |
-| Text Shadow | 4px solid black outline (all 4 directions) |
-| Position | Bottom: 350px from bottom edge |
-| Animation | Bouncy scale: 70% → ~120% → 100% |
-| Spring Config | {mass:1, damping:8, stiffness:180} |
-
-**Color rotation** (per page, cycling):
-1. Cyan (#00FFFF)
-2. Magenta (#FF00FF)
-3. Lime (#00FF00)
-4. Yellow (#FFFF00)
-5. Orange (#FF6600)
-6. Hot Pink (#FF0066)
-
-**Spring config explained**:
-- `damping: 8` — very bouncy, overshoots significantly
-- Scale: starts at 0.7, springs up to ~1.2, settles at 1.0
-- Creates the "explosive word pop" effect
-
-## Clean Style
-
-Best for: Professional, interviews, calm content, podcasts.
-
-| Property | Value |
-|----------|-------|
-| Font | Inter Bold (700 weight) |
-| Font Size | 56px |
-| Text Transform | None (preserves original case) |
-| Words Per Page | 3-5 |
-| Combine Window | 1500ms |
-| Text Color | White (#FFFFFF) |
-| Active Word | Light gray (#E0E0E0) |
-| Text Shadow | 2px 2px 8px rgba(0,0,0,0.6) — soft shadow |
-| Position | Bottom: 350px from bottom edge |
-| Animation | Fade-in opacity 0→1 over 6 frames (200ms at 30fps) |
-
-**Visual reference**: Minimal, readable, doesn't distract from the speaker. Subtle active-word highlighting through slight color change rather than bold contrast.
-
-## Font Files
-
-All fonts must be placed in `remotion/public/fonts/`:
-- `Montserrat-Bold.ttf` — from Google Fonts (OFL license)
-- `Bangers-Regular.ttf` — from Google Fonts (OFL license)
-- `Inter-Bold.ttf` — from Google Fonts (OFL license)
-
-Download from: https://fonts.google.com/
-
-## Caption Positioning
-
-All styles share the same vertical positioning:
-- **Bottom offset**: 350px from bottom edge of 1920px frame
-- This places captions above the platform's built-in UI elements (like/comment/share buttons)
-- Safe zone for TikTok: 150px from bottom, 64px from sides
-- Safe zone for YouTube Shorts: 120px from bottom
-- Our 350px offset clears all platform UI with margin
-
-## Integration with Hook Overlay
-
-The hook overlay occupies the top 200px zone (first 3.5s only). Captions appear in the bottom zone. No overlap.
-
-When both are visible (0.3s - 3.5s), the visual hierarchy is:
-1. Hook text (top, large, attention-grabbing)
-2. Video content (center)
-3. Captions (bottom, word-level)
-4. Progress bar (very bottom, subtle)
+The fonts are in `remotion/public/fonts/`, from Google Fonts, under the SIL Open Font License.

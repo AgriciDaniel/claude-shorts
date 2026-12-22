@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: cleanup-stops-at-plan
+context:
+  scaffold_script: setup.sh

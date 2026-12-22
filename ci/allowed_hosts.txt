@@ -8,13 +8,17 @@ www.skool.com
 www.youtube.com
 
 # Packages and models that setup installs
+files.pythonhosted.org
+hf.co
 huggingface.co
 media.githubusercontent.com
 nodejs.org
 pypi.org
 raw.githubusercontent.com
 registry.npmjs.org
+remotion.media
 rpmfusion.org
+storage.googleapis.com
 
 # Documentation of the tools
 code.claude.com
