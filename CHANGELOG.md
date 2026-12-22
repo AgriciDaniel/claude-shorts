@@ -6,6 +6,7 @@
 - Fixed: transcription stopped on Python 3.12 with `open() got an unexpected keyword argument 'metadata_errors'`. Setup now keeps PyAV below version 19, and repairs an environment that already has it. Reported by @blazardsky (#12)
 - Fixed: the final check rejected good exports with `Resolution is 1080,x1920,, expected 1080x1920` when the video stream carried extra data such as a color profile or a rotation tag. Reported by @blazardsky (#12)
 - Fixed: sound in rendered shorts was 43 ms late. Remotion is now 4.0.551, pinned to that exact version, and renders are tagged as BT.709 so colors stay the same on the platforms
+- Fixed: after `setup.sh` and `install.sh`, the installed skill stopped with `Remotion dependencies not installed`. `install.sh` now installs those packages in the installed copy, and stops with a clear message when Node.js or npm is missing
 
 ## v1.1.0
 
