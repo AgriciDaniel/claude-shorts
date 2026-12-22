@@ -135,6 +135,9 @@ class Setup(unittest.TestCase):
         self.assertEqual(done.returncode, 1, done.text)
         self.assertIn("Nothing was changed", done.stderr)
         self.assertEqual([p.name for p in mine.iterdir()], ["notes.txt"])
+        done = box.setup(SHORTS_VENV="new env")
+        self.assertEqual(done.returncode, 1, done.text)
+        self.assertIn("Give the whole path", done.stderr)
         fresh = box.home / "new env"
         self.ok(box.setup(SHORTS_VENV=str(fresh)))
         self.assertTrue((fresh / "bin/python3").exists())

@@ -85,6 +85,13 @@ def new(input_path, output_dir="shorts"):
             (folder / name).mkdir(mode=0o700)
     except OSError as exc:
         raise RunError(f"Cannot make a run folder in {base} ({exc.strerror}). Set SHORTS_TMP to a folder with free space") from exc
+    try:
+        _private(folder)
+    except RunError as exc:
+        for made in (*(folder / name for name in FOLDERS.values()), folder):
+            made.rmdir()
+        raise RunError(f"{base} is on a disk that cannot make a folder private, such as exFAT or a Windows disk in WSL. "
+                       "Set SHORTS_TMP to a folder in your home, or leave it out") from exc
     write_json(folder / MARK, {
         "format": FORMAT,
         "created": time.strftime("%Y-%m-%dT%H:%M:%S%z"),

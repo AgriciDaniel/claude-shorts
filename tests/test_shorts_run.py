@@ -40,6 +40,12 @@ class RunFolder(unittest.TestCase):
             self.assertEqual(stat.S_IMODE(folder.stat().st_mode), 0o700)
         self.assertEqual(a.dir.parent, self.tmp / "runs with space")
 
+    def test_a_disk_without_rights_is_named_and_nothing_stays(self):
+        with mock.patch.object(shorts_run, "_private", side_effect=shorts_run.RunError("open to other users")), \
+                self.assertRaisesRegex(shorts_run.RunError, "exFAT"):
+            shorts_run.new(self.video)
+        self.assertEqual(list((self.tmp / "runs with space").iterdir()), [])
+
     def test_show_gives_the_same_paths_as_new(self):
         made = self.cli("new", "--input", self.video)
         self.assertEqual(made.returncode, 0, made.stderr)

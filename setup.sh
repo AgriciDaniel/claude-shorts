@@ -15,12 +15,19 @@ fi
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 VENV="${SHORTS_VENV:-$HOME/.shorts-skill}"
-case "$VENV" in /*) ;; *) VENV="$PWD/$VENV" ;; esac
+case "$VENV" in
+    /*) ;;
+    *)  echo "ERROR: SHORTS_VENV is \"$VENV\". Give the whole path, beginning with /, so that every script finds the same folder." >&2
+        exit 1 ;;
+esac
 MARK="shorts-setup.txt"
 NEW=""
 
-# Python and npm look into the current folder for code, so work in our own.
+# Python and npm look into the current folder for code, so work in our own. Python also
+# loads code from the folders in these variables, and from the user's own packages.
 cd "$HERE"
+unset PYTHONPATH PYTHONHOME
+export PYTHONNOUSERSITE=1
 
 stop() {
     echo "" >&2
