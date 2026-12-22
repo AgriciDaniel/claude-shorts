@@ -1,11 +1,17 @@
-import { useCurrentFrame, useVideoConfig, interpolate } from "remotion";
-import { useCaptionPages } from "../hooks/useCaptionPages";
+import { interpolate } from "remotion";
+import { CaptionBlock, useCurrentPage } from "./CaptionBlock";
+import type { PageOptions } from "../hooks/useCaptionPages";
+import { FONT_FAMILY } from "../styles/fonts";
 import { CLEAN_THEME } from "../styles/theme";
 import type { Caption } from "../types";
 
-interface CleanCaptionsProps {
-  captions: Caption[];
-}
+const OPTIONS: PageOptions = {
+  combineMs: 1500,
+  fontSize: 56,
+  fontFamily: FONT_FAMILY.inter,
+  fontWeight: 700,
+  upperCase: false,
+};
 
 /**
  * Clean-style captions: Minimal fade-in, white text with subtle shadow,
@@ -13,68 +19,27 @@ interface CleanCaptionsProps {
  *
  * Font: Inter Bold
  * Words per page: 3-5 (1500ms combine window)
- * Animation: Fade-in opacity 0 → 1 over 6 frames
+ * Animation: Fade-in opacity 0 → 1 over 0.2 seconds
  */
-export const CleanCaptions: React.FC<CleanCaptionsProps> = ({ captions }) => {
-  const frame = useCurrentFrame();
-  const { fps } = useVideoConfig();
-  const currentTimeMs = (frame / fps) * 1000;
+export const CleanCaptions: React.FC<{ captions: Caption[] }> = ({ captions }) => {
+  const current = useCurrentPage(captions, OPTIONS);
+  if (!current) return null;
+  const { page, timeMs, fps, localFrame } = current;
 
-  const pages = useCaptionPages(captions, 1500);
-
-  const currentPage = pages.find(
-    (p) =>
-      currentTimeMs >= p.startMs &&
-      currentTimeMs < p.startMs + p.durationMs
-  );
-
-  if (!currentPage) return null;
-
-  const pageStartFrame = Math.floor((currentPage.startMs / 1000) * fps);
-  const localFrame = frame - pageStartFrame;
-
-  // Fade-in over 6 frames
-  const opacity = interpolate(localFrame, [0, 6], [0, 1], {
+  const opacity = interpolate(localFrame / fps, [0, 0.2], [0, 1], {
     extrapolateRight: "clamp",
   });
 
   return (
-    <div
-      style={{
-        position: "absolute",
-        bottom: 350,
-        left: 60,
-        right: 60,
-        display: "flex",
-        justifyContent: "center",
-        alignItems: "center",
-        opacity,
-      }}
-    >
-      {currentPage.tokens.map((token, i) => {
-        const isActive =
-          currentTimeMs >= token.fromMs && currentTimeMs < token.toMs;
-
-        return (
-          <span
-            key={`${currentPage.startMs}-${i}`}
-            style={{
-              fontFamily: "'Inter', sans-serif",
-              fontWeight: 700,
-              fontSize: 56,
-              color: isActive
-                ? CLEAN_THEME.activeColor
-                : CLEAN_THEME.textColor,
-              textShadow: `2px 2px 8px ${CLEAN_THEME.shadowColor}`,
-              lineHeight: 1.3,
-              textAlign: "center",
-              marginRight: 8,
-            }}
-          >
-            {token.text.trim()}
-          </span>
-        );
-      })}
-    </div>
+    <CaptionBlock
+      page={page}
+      options={OPTIONS}
+      style={{ opacity }}
+      color={(token) =>
+        timeMs >= token.fromMs && timeMs < token.toMs ? CLEAN_THEME.activeColor : CLEAN_THEME.textColor
+      }
+      textShadow={`2px 2px 8px ${CLEAN_THEME.shadowColor}`}
+      lineHeight={1.3}
+    />
   );
 };

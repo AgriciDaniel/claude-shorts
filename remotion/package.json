@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "private": true,
   "scripts": {
-    "preview": "remotion preview src/index.ts",
+    "preview": "remotion studio src/index.ts",
     "render": "node render.mjs"
   },
   "dependencies": {
@@ -11,13 +11,13 @@
     "@remotion/captions": "4.0.551",
     "@remotion/cli": "4.0.551",
     "@remotion/renderer": "4.0.551",
-    "react": "^19.0.0",
-    "react-dom": "^19.0.0",
+    "react": "19.2.4",
+    "react-dom": "19.2.4",
     "remotion": "4.0.551",
-    "zod": "^3.23.0"
+    "zod": "3.25.76"
   },
   "devDependencies": {
-    "@types/react": "^19.0.0",
-    "typescript": "^5.5.0"
+    "@types/react": "19.2.14",
+    "typescript": "5.9.3"
   }
 }

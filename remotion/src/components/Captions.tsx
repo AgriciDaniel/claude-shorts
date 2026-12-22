@@ -9,7 +9,7 @@ interface CaptionsProps {
 }
 
 /**
- * Style dispatcher — routes to the correct caption renderer.
+ * Style dispatcher: routes to the correct caption renderer.
  */
 export const Captions: React.FC<CaptionsProps> = ({ captions, style }) => {
   if (!captions || captions.length === 0) return null;

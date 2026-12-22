@@ -1,15 +1,13 @@
-import { staticFile } from "remotion";
+import { useEffect, useState } from "react";
+import { cancelRender, continueRender, delayRender, staticFile } from "remotion";
 
 /**
  * Font declarations for caption styles.
  *
  * Fonts are loaded from public/fonts/ directory:
- * - Montserrat Bold (Bold style) — Google Fonts, OFL
- * - Bangers (Bounce style) — Google Fonts, OFL
- * - Inter Bold (Clean style) — Google Fonts, OFL
- *
- * For preview mode, fonts are loaded via @font-face in the browser.
- * For rendering, Remotion handles font loading automatically.
+ * - Montserrat Bold (Bold style): Google Fonts, OFL
+ * - Bangers (Bounce style): Google Fonts, OFL
+ * - Inter Bold (Clean style): Google Fonts, OFL
  */
 export const FONTS = {
   montserrat: {
@@ -31,7 +29,6 @@ export const FONTS = {
 
 /**
  * CSS @font-face declarations for all caption fonts.
- * Inject into document head for preview mode.
  */
 export const fontFaceCSS = Object.values(FONTS)
   .map(
@@ -45,3 +42,32 @@ export const fontFaceCSS = Object.values(FONTS)
 `
   )
   .join("\n");
+
+/**
+ * What to use for each text. Bangers has only Latin letters, so Greek and Cyrillic
+ * come from Montserrat and Inter. Other scripts, such as Japanese or Thai, come from
+ * the computer's own sans-serif font.
+ */
+export const FONT_FAMILY = {
+  montserrat: "'Montserrat', 'Inter', sans-serif",
+  bangers: "'Bangers', 'Montserrat', 'Inter', sans-serif",
+  inter: "'Inter', sans-serif",
+} as const;
+
+/**
+ * True once the fonts can be measured. The render waits for that, because widths
+ * taken from a substitute font would put the line breaks in the wrong place.
+ */
+export const useFontsReady = (): boolean => {
+  const [ready, setReady] = useState(false);
+  const [handle] = useState(() => delayRender("Loading the caption fonts"));
+  useEffect(() => {
+    Promise.all(Object.values(FONTS).map((f) => document.fonts.load(`${f.weight} 72px '${f.family}'`)))
+      .then(() => setReady(true))
+      .catch(cancelRender);
+  }, []);
+  useEffect(() => {
+    if (ready) continueRender(handle);
+  }, [ready, handle]);
+  return ready;
+};

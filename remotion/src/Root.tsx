@@ -1,5 +1,7 @@
 import { Composition } from "remotion";
 import { ShortVideo } from "./ShortVideo";
+import { outputFps } from "./frameRate";
+import { FRAME_HEIGHT, FRAME_WIDTH } from "./styles/safeZone";
 import { ShortVideoPropsSchema } from "./types";
 
 export const Root: React.FC = () => {
@@ -8,8 +10,8 @@ export const Root: React.FC = () => {
       <Composition
         id="ShortVideo"
         component={ShortVideo}
-        width={1080}
-        height={1920}
+        width={FRAME_WIDTH}
+        height={FRAME_HEIGHT}
         fps={30}
         durationInFrames={30 * 30}
         schema={ShortVideoPropsSchema}
@@ -25,13 +27,14 @@ export const Root: React.FC = () => {
           hookLine2: "",
           showProgressBar: true,
           durationInSeconds: 30,
+          sourceFps: 30,
         }}
         calculateMetadata={({ props }) => {
+          const fps = outputFps(props.sourceFps);
           return {
-            durationInFrames: Math.ceil(props.durationInSeconds * 30),
-            fps: 30,
-            width: 1080,
-            height: 1920,
+            // The small number keeps 90.0000001 at 90 frames.
+            durationInFrames: Math.max(1, Math.ceil(props.durationInSeconds * fps - 0.001)),
+            fps,
           };
         }}
       />

@@ -1,255 +1,326 @@
 #!/usr/bin/env node
 /**
- * Bundle-once-render-many orchestrator for claude-shorts.
+ * Render every segment of a run with captions, hook text and progress bar.
  *
- * Bundles the Remotion project once, opens a shared Chrome instance,
- * then renders each approved segment sequentially.
+ * Bundles the Remotion project once, opens one Chrome, then renders one segment
+ * after the other. HELP below lists the options.
  *
- * Usage:
- *   node render.mjs \
- *     --segments /tmp/claude-shorts/approved_segments.json \
- *     --reframe /tmp/claude-shorts/reframe.json \
- *     --captions /tmp/claude-shorts/transcript.json \
- *     --style bold \
- *     --clips-dir /tmp/claude-shorts/clips/ \
- *     --output-dir /tmp/claude-shorts/render/
- *
- * IMPORTANT: Uses selectComposition() before renderMedia() to resolve
- * calculateMetadata (dynamic duration per segment).
+ * Result as JSON on stdout, progress and errors as JSON lines on stderr.
+ * Exit codes: 0 every segment was rendered, 1 something failed, 2 usage.
  */
-import { bundle } from "@remotion/bundler";
-import { renderMedia, selectComposition, openBrowser } from "@remotion/renderer";
-import path from "path";
-import fs from "fs";
-import http from "http";
-import { fileURLToPath } from "url";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { parseArgs } from "node:util";
+import { captionsFor, centerCrop, probeClip, run, serveClips } from "./clips.mjs";
 
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+const SCRIPTS = path.join(HERE, "..", "scripts");
+const SETUP = `bash "${path.resolve(HERE, "..", "setup.sh")}"`;
+const STYLES = ["bold", "bounce", "clean"];
 
-function parseArgs() {
-  const args = process.argv.slice(2);
-  const parsed = {};
-  for (let i = 0; i < args.length; i += 2) {
-    const key = args[i].replace(/^--/, "");
-    parsed[key] = args[i + 1];
+const HELP = `Usage: node render.mjs --run RUN_DIR [--style STYLE]
+       node render.mjs --segments FILE --reframe FILE --captions FILE --clips-dir DIR --output-dir DIR [--style STYLE]
+
+  --run DIR         run folder; fills in all paths and writes render/short_NN.mp4
+  --style NAME      bold, bounce or clean (default: "style" in the segments file)
+  --segments FILE   segments JSON, when there is no run folder
+  --reframe FILE    crops from compute_reframe.py; a clip without one gets the middle
+  --captions FILE   transcript JSON with "captions"
+  --clips-dir DIR   folder with clip_NN.mp4
+  --output-dir DIR  where the shorts go
+  --help            show this text
+
+Exit codes: 0 every segment was rendered, 1 something failed, 2 usage.`;
+
+const say = (data) => console.error(JSON.stringify(data));
+
+/** An error whose text is meant for the user. */
+class Stop extends Error {
+  constructor(message, code = 1) {
+    super(message);
+    this.code = code;
   }
-  return parsed;
+}
+const usage = (message) => new Stop(`${message}. See: node render.mjs --help`, 2);
+
+function readArgs() {
+  const names = ["run", "style", "segments", "reframe", "captions", "clips-dir", "output-dir"];
+  let args;
+  try {
+    ({ values: args } = parseArgs({
+      options: { help: { type: "boolean" }, ...Object.fromEntries(names.map((n) => [n, { type: "string" }])) },
+    }));
+  } catch (err) {
+    throw usage(err.message.split("\n")[0].replace(/\.$/, ""));
+  }
+  if (args.help) return args;
+  for (const [name, value] of Object.entries(args)) {
+    if (value === "") throw usage(`--${name} needs a value`);
+  }
+  const files = names.slice(2);
+  if (args.run) {
+    const extra = files.filter((n) => args[n]);
+    if (extra.length) throw usage(`--run already knows all paths. Leave out --${extra.join(", --")}`);
+  } else {
+    const missing = files.filter((n) => !args[n]);
+    if (missing.length) throw usage(`Give --run RUN_DIR, or also give --${missing.join(", --")}`);
+  }
+  if (args.style) checkStyle(args.style, "--style");
+  return args;
 }
 
-async function main() {
-  const args = parseArgs();
+function checkStyle(style, where) {
+  if (!STYLES.includes(style)) throw usage(`${where}: unknown style ${JSON.stringify(style)}. Use ${STYLES.join(", ")}`);
+  return style;
+}
 
-  const segmentsPath = args.segments;
-  const reframePath = args.reframe;
-  const captionsPath = args.captions;
-  const style = args.style || "bold";
-  const clipsDir = args["clips-dir"];
-  const outputDir = args["output-dir"] || "/tmp/claude-shorts/render/";
-
-  if (!segmentsPath || !reframePath || !captionsPath || !clipsDir) {
-    console.error(JSON.stringify({
-      error: "Missing required arguments",
-      usage: "node render.mjs --segments FILE --reframe FILE --captions FILE --clips-dir DIR [--style bold|bounce|clean] [--output-dir DIR]",
-    }));
-    process.exit(1);
+/** Absolute paths, so that a later change of folder does not matter. */
+async function findPaths(args) {
+  if (!args.run) {
+    return {
+      segments: path.resolve(args.segments),
+      reframe: path.resolve(args.reframe),
+      captions: path.resolve(args.captions),
+      clips: path.resolve(args["clips-dir"]),
+      output: path.resolve(args["output-dir"]),
+    };
   }
-
-  // Load data files
-  const segmentsData = JSON.parse(fs.readFileSync(segmentsPath, "utf-8"));
-  const reframeData = JSON.parse(fs.readFileSync(reframePath, "utf-8"));
-  const transcriptData = JSON.parse(fs.readFileSync(captionsPath, "utf-8"));
-
-  const segments = segmentsData.segments;
-  const allCaptions = transcriptData.captions;
-
-  // Ensure output directory exists
-  fs.mkdirSync(outputDir, { recursive: true });
-
-  // Start a local HTTP server to serve clip files.
-  // Remotion's renderer proxy only supports http/https URLs, not file://.
-  const clipServer = http.createServer((req, res) => {
-    const filePath = path.join(clipsDir, decodeURIComponent(req.url.slice(1)));
-    if (!fs.existsSync(filePath)) {
-      res.writeHead(404);
-      res.end("Not found");
-      return;
-    }
-    res.writeHead(200, { "Content-Type": "video/mp4" });
-    fs.createReadStream(filePath).pipe(res);
-  });
-
-  await new Promise((resolve) => clipServer.listen(0, "127.0.0.1", resolve));
-  const clipServerPort = clipServer.address().port;
-  const clipBaseUrl = `http://127.0.0.1:${clipServerPort}`;
-  console.log(JSON.stringify({ action: "clip_server", port: clipServerPort, url: clipBaseUrl }));
-
-  console.log(JSON.stringify({ action: "bundle", status: "starting" }));
-  const startBundle = Date.now();
-
-  // Bundle once
-  const serveUrl = await bundle({
-    entryPoint: path.resolve(__dirname, "src/index.ts"),
-  });
-
-  const bundleTime = ((Date.now() - startBundle) / 1000).toFixed(1);
-  console.log(JSON.stringify({ action: "bundle", status: "complete", time_sec: bundleTime }));
-
-  // Open shared browser instance
-  const browser = await openBrowser("chrome");
-
-  const results = [];
-
+  let found;
   try {
-    for (let i = 0; i < segments.length; i++) {
-      const seg = segments[i];
-      const segId = seg.id ?? (i + 1);
-      const clipName = `clip_${String(segId).padStart(2, "0")}.mp4`;
-      const clipPath = path.resolve(clipsDir, clipName);
-      const outputPath = path.resolve(outputDir, `short_${String(segId).padStart(2, "0")}.mp4`);
+    const { stdout } = await run("bash",
+      [path.join(SCRIPTS, "py.sh"), path.join(SCRIPTS, "shorts_run.py"), "show", path.resolve(args.run)], { timeout: 60_000 });
+    found = JSON.parse(stdout);
+  } catch (err) {
+    const text = (err.stderr || err.message).trim();
+    let message = text;
+    try {
+      message = JSON.parse(text).error;
+    } catch {
+      // py.sh itself writes plain text.
+    }
+    throw new Stop(message);
+  }
+  const cleaned = fs.existsSync(found.transcript_cleaned);
+  if (!cleaned) say({ note: "transcript_cleaned.json is not there, so the captions come from transcript.json as it was heard" });
+  return {
+    segments: found.snapped,
+    reframe: found.reframe,
+    captions: cleaned ? found.transcript_cleaned : found.transcript,
+    clips: found.clips,
+    output: found.render,
+  };
+}
 
-      if (!fs.existsSync(clipPath)) {
-        console.error(JSON.stringify({ error: `Clip not found: ${clipPath}` }));
-        continue;
-      }
+function readJson(file, madeBy) {
+  let text;
+  try {
+    text = fs.readFileSync(file, "utf-8");
+  } catch (err) {
+    throw new Stop(err.code === "ENOENT" ? `${file} is not there yet. Run ${madeBy} first` : `Cannot read ${file}: ${err.message}`);
+  }
+  try {
+    const data = JSON.parse(text);
+    if (data && typeof data === "object") return data;
+  } catch {
+    // Same message as for a file that holds only a number or a text.
+  }
+  throw new Stop(`${file} is not usable JSON. Run ${madeBy} again`);
+}
 
-      // Get reframe data for this clip
-      const reframe = reframeData.clips?.[clipName] || {};
-      if (!reframe.crop) {
-        console.error(JSON.stringify({
-          warning: `No reframe data for ${clipName}, using default 9:16 center crop for 1920x1080`,
-        }));
-      }
-      const crop = reframe.crop || { x: 0, y: 0, w: 607, h: 1080 };
-      const cropKeyframes = reframe.crop_keyframes || [];
+/** Everything a segment needs, or an error that says why it cannot be rendered. */
+async function prepare(segment, name, clip, reframe, captions, needsReframe) {
+  const { start, end } = segment;
+  if (!Number.isFinite(start) || !Number.isFinite(end) || end <= start) {
+    throw new Error('"start" and "end" must be seconds, with the end after the start. Run snap_boundaries.py again');
+  }
+  if (!fs.existsSync(clip)) throw new Error(`${clip} is not there. Run extract_clips.py first`);
 
-      // Get source resolution from reframe data
-      const [srcW, srcH] = (reframe.source_resolution || "1920x1080")
-        .split("x")
-        .map(Number);
+  // Reading every clip here gives a plain message for a broken one, before the browser starts.
+  const probed = await probeClip(clip);
 
-      // Extract captions for this segment's time range (in milliseconds)
-      const segStartMs = seg.start * 1000;
-      const segEndMs = seg.end * 1000;
-      const segCaptions = allCaptions
-        .filter((c) => c.startMs >= segStartMs && c.endMs <= segEndMs)
-        .map((c) => ({
-          text: c.text,
-          startMs: c.startMs - segStartMs, // Offset to clip-local time
-          endMs: c.endMs - segStartMs,
-        }));
+  const size = /^(\d+)x(\d+)$/.exec(reframe.source_resolution ?? "")?.slice(1).map(Number)
+    ?? [probed.width, probed.height];
+  let { crop } = reframe;
+  if (needsReframe && !(crop && reframe.source_resolution)) {
+    throw new Error(`reframe.json has no crop for ${name}. Run compute_reframe.py first`);
+  }
+  if (!crop) {
+    crop = centerCrop(...size);
+    say({ warning: `No crop for ${name}, so the middle of the picture is used` });
+  }
+  return {
+    sourceWidth: size[0],
+    sourceHeight: size[1],
+    sourceFps: reframe.source_fps || probed.fps,
+    crop,
+    cropKeyframes: reframe.crop_keyframes ?? [],
+    captions: captionsFor(captions, start, end),
+    hookLine1: String(segment.hook_line1 ?? ""),
+    hookLine2: String(segment.hook_line2 ?? ""),
+    showProgressBar: true,
+    durationInSeconds: end - start,
+  };
+}
 
-      const durationInSeconds = seg.end - seg.start;
+/** Load Remotion, and its browser if that is missing. Both live in this folder. */
+async function loadRemotion() {
+  let remotion;
+  try {
+    remotion = { ...(await import("@remotion/bundler")), ...(await import("@remotion/renderer")) };
+  } catch (err) {
+    if (err.code !== "ERR_MODULE_NOT_FOUND") throw err;
+    throw new Stop(`The Remotion packages are missing. Run: ${SETUP}`);
+  }
+  let told = false;
+  try {
+    await remotion.ensureBrowser({
+      logLevel: "error",
+      onBrowserDownload: () => ({
+        version: null,
+        onProgress: ({ alreadyAvailable, totalSizeInBytes }) => {
+          if (told || alreadyAvailable) return;
+          told = true;
+          const size = totalSizeInBytes ? ` (${Math.round(totalSizeInBytes / 1e6)} MB)` : "";
+          say({ note: `Downloading the browser that Remotion renders with${size}, once, into ${HERE}` });
+        },
+      }),
+    });
+  } catch (err) {
+    throw new Stop(`The browser for rendering could not be downloaded (${err.message}). Check the internet connection, then run: ${SETUP}`);
+  }
+  return remotion;
+}
 
-      const inputProps = {
-        clipSrc: `${clipBaseUrl}/${clipName}`,
-        sourceWidth: srcW,
-        sourceHeight: srcH,
-        crop,
-        cropKeyframes,
-        captions: segCaptions,
-        captionStyle: style,
-        hookLine1: seg.hook_line1 || "",
-        hookLine2: seg.hook_line2 || "",
-        showProgressBar: true,
-        durationInSeconds,
-      };
+async function renderAll(jobs, results, failed) {
+  const { bundle, openBrowser, renderMedia, selectComposition } = await loadRemotion();
+  // Remotion leaves its bundle and copies of the clips in the temp folder. In a folder
+  // of their own they can all be removed at the end.
+  const temp = fs.mkdtempSync(path.join(os.tmpdir(), "shorts-render-"));
+  for (const name of ["TMPDIR", "TEMP", "TMP"]) process.env[name] = temp;
+  const leftovers = new Set([temp]);
+  // Also runs after Ctrl+C: Remotion ends the browser and the process then.
+  const clean = () => leftovers.forEach((file) => fs.rmSync(file, { recursive: true, force: true }));
+  process.on("exit", clean);
 
-      console.log(JSON.stringify({
-        action: "render",
-        segment: i + 1,
-        total: segments.length,
-        duration: `${durationInSeconds.toFixed(1)}s`,
-        status: "starting",
-      }));
+  let server, browser;
+  try {
+    say({ action: "bundle", status: "starting" });
+    const serveUrl = await bundle({ entryPoint: path.join(HERE, "src/index.ts") });
+    server = await serveClips(new Map(jobs.map((job) => [job.clipName, job.clip])));
+    browser = await openBrowser("chrome", { logLevel: "error" });
 
-      // Retry once on failure before skipping this segment
-      let rendered = false;
-      const maxAttempts = 2;
-      for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    for (const { segment, clipName, output, inputProps } of jobs) {
+      const props = { ...inputProps, clipSrc: `${server.url}/${clipName}` };
+      const options = { serveUrl, inputProps: props, puppeteerInstance: browser, logLevel: "error" };
+      // The name says that it is unfinished; only a whole file gets the real name.
+      const part = `${output}.part.mp4`;
+      leftovers.add(part);
+      const duration = Number(props.durationInSeconds.toFixed(2));
+      say({ action: "render", segment, status: "starting", duration_sec: duration });
+
+      // A second try, because the browser sometimes fails once under load.
+      for (let attempt = 1; attempt <= 2; attempt++) {
         try {
-          const startRender = Date.now();
-
-          // selectComposition resolves calculateMetadata for dynamic duration
-          const composition = await selectComposition({
-            serveUrl,
-            id: "ShortVideo",
-            inputProps,
-            puppeteerInstance: browser,
-          });
-
-          await renderMedia({
-            composition,
-            serveUrl,
-            codec: "h264",
-            crf: 18,
-            colorSpace: "bt709",
-            outputLocation: outputPath,
-            inputProps,
-            puppeteerInstance: browser,
-          });
-
-          const renderTime = ((Date.now() - startRender) / 1000).toFixed(1);
-          const fileSizeMB = (fs.statSync(outputPath).size / 1024 / 1024).toFixed(1);
-
+          const began = Date.now();
+          fs.rmSync(part, { force: true });
+          // selectComposition gives the length and frame rate of this segment.
+          const composition = await selectComposition({ ...options, id: "ShortVideo" });
+          await renderMedia({ ...options, composition, codec: "h264", crf: 18, colorSpace: "bt709", outputLocation: part });
+          fs.renameSync(part, output);
           const result = {
-            action: "render",
-            segment: i + 1,
-            output: outputPath,
-            duration: `${durationInSeconds.toFixed(1)}s`,
-            render_time_sec: renderTime,
-            file_size_mb: fileSizeMB,
-            status: "complete",
+            segment,
+            output,
+            duration_sec: duration,
+            fps: composition.fps,
+            render_time_sec: Number(((Date.now() - began) / 1000).toFixed(1)),
+            file_size_mb: Number((fs.statSync(output).size / 1024 / 1024).toFixed(1)),
           };
-
           results.push(result);
-          console.log(JSON.stringify(result));
-          rendered = true;
+          say({ action: "render", status: "complete", ...result });
           break;
-        } catch (renderErr) {
-          if (attempt < maxAttempts) {
-            console.log(JSON.stringify({
-              action: "render",
-              segment: i + 1,
-              status: "retrying",
-              attempt,
-              error: renderErr.message,
-            }));
-          } else {
-            console.error(JSON.stringify({
-              action: "render",
-              segment: i + 1,
-              status: "failed",
-              error: renderErr.message,
-            }));
-          }
+        } catch (err) {
+          const error = `${err.message.split("\n")[0]}. Render again; if it fails again, cut the clip again first`;
+          say({ action: "render", segment, status: attempt === 1 ? "trying again" : "failed", error });
+          if (attempt === 2) failed.push({ segment, error });
         }
-      }
-
-      if (!rendered) {
-        results.push({
-          action: "render",
-          segment: i + 1,
-          output: outputPath,
-          status: "failed",
-        });
       }
     }
   } finally {
-    await browser.close({ silent: true });
-    clipServer.close();
+    await browser?.close({ silent: true });
+    server?.close();
+    clean();
   }
-
-  // Final summary
-  console.log(JSON.stringify({
-    action: "render_complete",
-    segments_rendered: results.length,
-    total_segments: segments.length,
-    output_dir: outputDir,
-    results,
-  }));
 }
 
-main().catch((err) => {
-  console.error(JSON.stringify({ error: err.message, stack: err.stack }));
-  process.exit(1);
+async function main() {
+  const args = readArgs();
+  if (args.help) {
+    console.log(HELP);
+    return 0;
+  }
+  const paths = await findPaths(args);
+  const { segments, style: savedStyle } = readJson(paths.segments, "snap_boundaries.py");
+  const clips = readJson(paths.reframe, "compute_reframe.py").clips ?? {};
+  const { captions } = readJson(paths.captions, "transcribe.py");
+  if (!Array.isArray(segments) || !segments.length) {
+    throw new Stop(`${paths.segments} names no segments. Approve at least one segment first`);
+  }
+  if (!Array.isArray(captions)) throw new Stop(`${paths.captions} has no "captions". Run transcribe.py again`);
+  const words = captions.filter((c) => typeof c?.text === "string" && Number.isFinite(c.startMs) && Number.isFinite(c.endMs));
+
+  let style = args.style;
+  if (!style && savedStyle) style = checkStyle(savedStyle, paths.segments);
+  if (!style && args.run) throw usage(`Give --style, because the segments file has none. Use ${STYLES.join(", ")}`);
+  style ??= "bold";
+
+  const ids = segments.map((segment, i) => segment?.id ?? i + 1);
+  if (!ids.every((id) => Number.isInteger(id) && id >= 0) || new Set(ids).size < ids.length) {
+    throw new Stop(`The segment ids in ${paths.segments} must be different whole numbers. Correct them, then try again`);
+  }
+
+  fs.mkdirSync(paths.output, { recursive: true });
+  const jobs = [];
+  const results = [];
+  const failed = [];
+  for (const [i, segment] of ids.entries()) {
+    const number = String(segment).padStart(2, "0");
+    const clipName = `clip_${number}.mp4`;
+    const clip = path.join(paths.clips, clipName);
+    const output = path.join(paths.output, `short_${number}.mp4`);
+    // Export takes what is in a run, so a render from before must not stand in for a failed one.
+    if (args.run) fs.rmSync(output, { force: true });
+    try {
+      const props = await prepare(segments[i] ?? {}, clipName, clip, clips[clipName] ?? {}, words, Boolean(args.run));
+      jobs.push({ segment, clipName, clip, output, inputProps: { ...props, captionStyle: style } });
+    } catch (err) {
+      failed.push({ segment, error: err.message });
+      say({ action: "render", segment, status: "failed", error: err.message });
+    }
+  }
+
+  // Remotion keeps its browser in the folder it is started from. That must be the
+  // skill's own folder and not the user's project.
+  process.chdir(HERE);
+  if (jobs.length) await renderAll(jobs, results, failed);
+
+  console.log(JSON.stringify({
+    action: "render",
+    style,
+    output_dir: paths.output,
+    total_segments: segments.length,
+    segments_rendered: results.length,
+    segments_failed: failed.length,
+    results,
+    failed,
+  }, null, 2));
+  return failed.length ? 1 : 0;
+}
+
+main().then((code) => {
+  process.exitCode = code;
+}, (err) => {
+  say({ error: err.message, ...(err instanceof Stop ? {} : { stack: err.stack }) });
+  process.exitCode = err instanceof Stop ? err.code : 1;
 });
