@@ -1,154 +1,129 @@
 #!/usr/bin/env python3
-"""Compute reframe coordinates for vertical (9:16) video from landscape clips.
+"""Compute the 9:16 crop for each clip.
 
-Supports three reframing strategies based on content type:
-- talking-head: Face-tracked center crop (follows the speaker's face)
-- screen: Cursor-tracked pan with moderate zoom (follows mouse cursor)
-- podcast: Center crop or dominant-speaker tracking
+What it does per content type:
+- talking-head, podcast: finds faces in a few frames and sets one fixed crop per
+  clip. When people sit too far apart for one crop, it stays on the person seen
+  most often (then the one with the biggest face), never on the gap between them.
+  It does not know who is speaking and does not follow anyone during the clip.
+- screen: moderate zoom that pans after the mouse cursor, or stays in the middle.
 
 Usage:
-    python3 compute_reframe.py --clips-dir /tmp/claude-shorts/clips/ \
-        --content-type screen --output reframe.json
+    compute_reframe.py --run RUN_DIR --content-type podcast
+    compute_reframe.py --clips-dir CLIPS_DIR --content-type screen --output reframe.json
+
+With --run only the clips named in snapped_segments.json are read. With
+--clips-dir every clip_*.mp4 in the folder is.
 
 Output (reframe.json):
 {
     "clips": {
         "clip_01.mp4": {
-            "strategy": "cursor-track",
-            "source_resolution": "3840x2160",
-            "crop": {"x": 800, "y": 0, "w": 2112, "h": 2160},
-            "crop_keyframes": [
-                {"t": 0.0, "x": 800},
-                {"t": 1.0, "x": 950}
-            ],
-            "output_resolution": "1080x1920"
+            "strategy": "face-fixed",
+            "source_resolution": "3840x2160",      as a viewer sees it, after rotation
+            "source_fps": 29.97002997002997,
+            "crop": {"x": 800, "y": 0, "w": 1215, "h": 2160},
+            "output_resolution": "1080x1920",
+            "faces_seen": 2,                       places where a face was seen
+            "followed": "left"                     left, middle, right, only place, or nobody
         }
     }
 }
+Screen clips with a moving cursor have "crop_keyframes": [{"t": 0.0, "x": 800}, ...].
+
+Exit codes: 0 done, 1 failed (JSON with "error" on stderr), 2 usage.
 """
 import argparse
-import glob
 import json
-import os
 import subprocess
 import sys
+import tempfile
 import time
+from pathlib import Path
+from statistics import fmean
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import shorts_run  # noqa: E402
+from face_detector import DetectorError, FaceFinder, probe, sample_frames  # noqa: E402
 
 
-def get_video_info(path):
-    """Get video width, height, fps, and duration."""
-    result = subprocess.run(
-        ["ffprobe", "-v", "quiet", "-print_format", "json",
-         "-show_streams", "-show_format", "-select_streams", "v:0", path],
-        capture_output=True, text=True
-    )
-    data = json.loads(result.stdout)
-    stream = data["streams"][0]
-    fmt = data.get("format", {})
-    w = int(stream["width"])
-    h = int(stream["height"])
-    duration = float(fmt.get("duration", stream.get("duration", 0)))
-    fps_str = stream.get("r_frame_rate", "30/1")
-    num, den = fps_str.split("/")
-    fps = round(float(num) / float(den))
-    return w, h, fps, duration
+def find_faces(clip_path, duration, finder, num_samples=9):
+    """Positions of the main faces in evenly spaced frames, as fractions of the frame."""
+    found, second = [], None
+    for second, frame in sample_frames(clip_path, duration, num_samples):
+        faces = finder.find(frame)
+        for face in faces:
+            size = face["w"] * face["h"]
+            # Someone in the background, or a photo on a slide, is not a person to stay on.
+            if size * 3 >= faces[0]["w"] * faces[0]["h"]:
+                found.append({
+                    "t": round(second, 2),
+                    "x_center": round(face["x"] + face["w"] / 2, 4),
+                    "y_center": round(face["y"] + face["h"] / 2, 4),
+                    "size": round(size, 5),
+                })
+    if second is None:
+        raise DetectorError(f"No picture could be read from {clip_path}. Cut the clip again, then try again")
+    return found
 
 
-def compute_face_track(clip_path, src_w, src_h, num_samples=5):
-    """Track face positions across sampled frames using MediaPipe."""
-    import cv2
-    import mediapipe as mp
-    import tempfile
+def choose_person(faces, crop_share):
+    """Split faces into places more than half a crop apart, and pick one place.
 
-    _, _, _, duration = get_video_info(clip_path)
-
-    mp_face = mp.solutions.face_detection
-    detector = mp_face.FaceDetection(model_selection=1, min_detection_confidence=0.5)
-
-    face_positions = []
-    timestamps = [duration * (i + 0.5) / num_samples for i in range(num_samples)]
-
-    tmpdir = tempfile.mkdtemp()
-
-    for ts in timestamps:
-        frame_path = os.path.join(tmpdir, f"f_{ts:.2f}.jpg")
-        subprocess.run(
-            ["ffmpeg", "-y", "-ss", str(ts), "-i", clip_path,
-             "-vframes", "1", "-q:v", "2", frame_path],
-            capture_output=True
-        )
-
-        if not os.path.exists(frame_path):
-            continue
-
-        img = cv2.imread(frame_path)
-        if img is None:
-            continue
-
-        rgb = cv2.cvtColor(img, cv2.COLOR_BGR2RGB)
-        results = detector.process(rgb)
-
-        if results.detections:
-            best = max(results.detections,
-                       key=lambda d: d.location_data.relative_bounding_box.width *
-                                     d.location_data.relative_bounding_box.height)
-            bbox = best.location_data.relative_bounding_box
-            cx = bbox.xmin + bbox.width / 2
-            cy = bbox.ymin + bbox.height / 2
-            face_positions.append({
-                "t": round(ts, 2),
-                "x_center": round(cx, 4),
-                "y_center": round(cy, 4),
-            })
-
-        os.unlink(frame_path)
-
-    detector.close()
-
-    import shutil
-    shutil.rmtree(tmpdir, ignore_errors=True)
-
-    return face_positions
+    crop_share is the crop's width as a fraction of the frame's width.
+    Returns (faces of the chosen place, number of places, which one).
+    """
+    places = []
+    for face in sorted(faces, key=lambda f: f["x_center"]):
+        if places and face["x_center"] - places[-1][-1]["x_center"] <= crop_share / 2:
+            places[-1].append(face)
+        else:
+            places.append([face])
+    if not places:
+        return [], 0, "nobody"
+    best = max(places, key=lambda p: (len({f["t"] for f in p}), fmean(f["size"] for f in p)))
+    if len(places) == 1:
+        side = "only place"
+    else:
+        side = "left" if best is places[0] else "right" if best is places[-1] else "middle"
+    return sorted(best, key=lambda f: f["t"]), len(places), side
 
 
-def detect_cursor_positions(clip_path, src_w, src_h, sample_interval=0.5):
+def detect_cursor_positions(clip_path, src_w, src_h, duration, sample_interval=0.5):
     """Detect mouse cursor positions via frame differencing.
 
     Compares consecutive frames to find small changed regions (cursor movement).
     Returns list of {t, x_norm, y_norm} positions.
     """
     import cv2
-    import numpy as np
-    import tempfile
-
-    _, _, _, duration = get_video_info(clip_path)
 
     if duration < sample_interval * 2:
         return []
 
-    tmpdir = tempfile.mkdtemp()
+    # The folder removes itself, also when the script is interrupted or a frame is unreadable.
+    with tempfile.TemporaryDirectory(prefix="shorts-cursor-") as tmpdir:
+        # Extract all sample frames in a single FFmpeg call (much faster than per-frame seeks)
+        fps_rate = 1.0 / sample_interval
+        try:
+            done = subprocess.run(
+                ["ffmpeg", "-y", "-v", "error", "-i", str(Path(clip_path).resolve()),
+                 "-vf", f"fps={fps_rate}", "-q:v", "2", str(Path(tmpdir) / "f_%04d.jpg")],
+                capture_output=True, stdin=subprocess.DEVNULL, timeout=120 + duration * 10,
+            )
+        except FileNotFoundError as exc:
+            raise DetectorError("ffmpeg is not installed. Install FFmpeg, then try again") from exc
+        except subprocess.TimeoutExpired as exc:
+            raise DetectorError(f"Reading {clip_path} took too long. Try again with --no-cursor-track") from exc
+        if done.returncode:
+            raise DetectorError(f"FFmpeg cannot read {clip_path}. Cut the clip again, then try again")
 
-    # Extract all sample frames in a single FFmpeg call (much faster than per-frame seeks)
-    fps_rate = 1.0 / sample_interval
-    subprocess.run(
-        ["ffmpeg", "-y", "-i", clip_path,
-         "-vf", f"fps={fps_rate}", "-q:v", "2",
-         os.path.join(tmpdir, "f_%04d.jpg")],
-        capture_output=True
-    )
-
-    # Read extracted frames in order (FFmpeg numbers from 0001)
-    import shutil
-    frame_files = sorted(glob.glob(os.path.join(tmpdir, "f_*.jpg")))
-    frames = []
-    for i, frame_path in enumerate(frame_files):
-        ts = i * sample_interval
-        if ts >= duration:
-            break
-        img = cv2.imread(frame_path, cv2.IMREAD_GRAYSCALE)
-        frames.append((ts, img))
-
-    shutil.rmtree(tmpdir, ignore_errors=True)
+        # FFmpeg numbers the frames from 0001
+        frames = []
+        for i, frame_path in enumerate(sorted(Path(tmpdir).glob("f_*.jpg"))):
+            ts = i * sample_interval
+            if ts >= duration:
+                break
+            frames.append((ts, cv2.imread(str(frame_path), cv2.IMREAD_GRAYSCALE)))
 
     if len(frames) < 2:
         return []
@@ -232,6 +207,24 @@ def smooth_positions(positions, window=5):
     return result
 
 
+def crop_size(src_w, src_h, zoom=0.0):
+    """Width and height of the crop: 9:16, or wider for a screen that is shown framed.
+
+    It never leaves the source. A source narrower than 9:16 keeps its full width and
+    loses height, because a crop wider than the picture shows as a black bar.
+    """
+    if src_w * 16 <= src_h * 9:
+        return src_w, min(src_h, -(-src_w * 16 // 9))
+    return min(src_w, max(int(src_w * zoom), src_h * 9 // 16)), src_h
+
+
+def place_crop(src_w, src_h, crop_w, crop_h, x_center=0.5, y_center=0.5):
+    """The crop around a point given in fractions, pushed back inside the source."""
+    x = int(x_center * src_w) - crop_w // 2
+    y = int(y_center * src_h) - crop_h // 2
+    return {"x": max(0, min(x, src_w - crop_w)), "y": max(0, min(y, src_h - crop_h)), "w": crop_w, "h": crop_h}
+
+
 def compute_crop_screen_with_cursor(src_w, src_h, cursor_positions, zoom=0.55):
     """Compute cursor-tracked crop for screen recordings.
 
@@ -245,9 +238,7 @@ def compute_crop_screen_with_cursor(src_w, src_h, cursor_positions, zoom=0.55):
         - crop: static fallback {x, y, w, h}
         - crop_keyframes: list of {t, x} for animated panning
     """
-    crop_h = src_h
-    crop_w = int(src_w * zoom)
-    crop_w = min(crop_w, src_w)
+    crop_w, crop_h = crop_size(src_w, src_h, zoom)
 
     # Compute crop_x for each cursor position
     keyframes = []
@@ -277,162 +268,143 @@ def compute_crop_screen_with_cursor(src_w, src_h, cursor_positions, zoom=0.55):
 
     avg_x = max(0, min(avg_x, src_w - crop_w))
 
-    crop = {"x": avg_x, "y": 0, "w": crop_w, "h": crop_h}
+    crop = {"x": avg_x, "y": (src_h - crop_h) // 2, "w": crop_w, "h": crop_h}
 
     return crop, keyframes
 
 
 def compute_crop_screen_static(src_w, src_h, zoom=0.55):
     """Static center crop for screen recordings (no cursor tracking)."""
-    crop_h = src_h
-    crop_w = int(src_w * zoom)
-    crop_w = min(crop_w, src_w)
-
-    center_x = int(src_w * 0.50)
-    crop_x = center_x - crop_w // 2
-    crop_x = max(0, min(crop_x, src_w - crop_w))
-
-    return {"x": crop_x, "y": 0, "w": crop_w, "h": crop_h}
+    return place_crop(src_w, src_h, *crop_size(src_w, src_h, zoom))
 
 
-def compute_crop_face_track(src_w, src_h, face_positions):
-    """Compute 9:16 crop centered on average face position."""
-    crop_h = src_h
-    crop_w = int(crop_h * 9 / 16)
-    crop_w = min(crop_w, src_w)
+def compute_crop_faces(src_w, src_h, faces):
+    """One 9:16 crop on one person. Returns (crop, faces it is based on, places seen, which one)."""
+    crop_w, crop_h = crop_size(src_w, src_h)
+    chosen, seen, side = choose_person(faces, crop_w / src_w)
+    x = fmean(f["x_center"] for f in chosen) if chosen else 0.5
+    y = fmean(f["y_center"] for f in chosen) if chosen else 0.5
+    return place_crop(src_w, src_h, crop_w, crop_h, x, y), chosen, seen, side
 
-    if face_positions:
-        avg_cx = sum(fp["x_center"] for fp in face_positions) / len(face_positions)
-        center_x_px = int(avg_cx * src_w)
+
+def clips_of_run(run):
+    """The clips that snapped_segments.json names, and no other file in clips/."""
+    path = run.path("snapped")
+    try:
+        segments = json.loads(path.read_text("utf-8"))["segments"]
+        clips = [run.clip(segment.get("id", i)) for i, segment in enumerate(segments, 1)]
+    except FileNotFoundError as exc:
+        raise DetectorError(f"{path.name} is not there yet. Run snap_boundaries.py first") from exc
+    except (OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
+        raise DetectorError(f"{path} cannot be read. Run snap_boundaries.py again") from exc
+    if not clips:
+        raise DetectorError(f"{path} names no segments. Approve at least one segment first")
+    missing = [clip.name for clip in clips if not clip.is_file()]
+    if missing:
+        raise DetectorError(f"Not cut yet: {', '.join(missing)}. Run extract_clips.py first")
+    return clips
+
+
+def clips_of_folder(folder):
+    folder = Path(folder)
+    if not folder.is_dir():
+        raise DetectorError(f"Clips directory not found: {folder}")
+    clips = sorted(folder.glob("clip_*.mp4"))
+    if not clips:
+        raise DetectorError(f"No clip_*.mp4 files found in {folder}")
+    return clips
+
+
+def reframe_clip(clip, content_type, zoom, cursor_track, finder):
+    info = probe(clip)
+    src_w, src_h, duration = info["width"], info["height"], info["duration"]
+    keyframes, about_faces = [], {}
+
+    if content_type == "screen":
+        strategy, crop = "framed", compute_crop_screen_static(src_w, src_h, zoom)
+        if cursor_track:
+            positions = smooth_positions(detect_cursor_positions(clip, src_w, src_h, duration), window=5)
+            if len(positions) >= 2:
+                strategy = "cursor-track"
+                crop, keyframes = compute_crop_screen_with_cursor(src_w, src_h, positions, zoom=zoom)
+        faces = []
     else:
-        center_x_px = src_w // 2
+        found = find_faces(clip, duration, finder)
+        crop, faces, seen, side = compute_crop_faces(src_w, src_h, found)
+        strategy = "face-fixed" if faces else "center"
+        about_faces = {"faces_seen": seen, "followed": side}
 
-    crop_x = center_x_px - crop_w // 2
-    crop_x = max(0, min(crop_x, src_w - crop_w))
-
-    return {"x": crop_x, "y": 0, "w": crop_w, "h": crop_h}
-
-
-def compute_crop_center(src_w, src_h):
-    """Simple center crop to 9:16."""
-    crop_h = src_h
-    crop_w = int(crop_h * 9 / 16)
-    crop_w = min(crop_w, src_w)
-    crop_x = (src_w - crop_w) // 2
-
-    return {"x": crop_x, "y": 0, "w": crop_w, "h": crop_h}
+    entry = {
+        "strategy": strategy,
+        "source_resolution": f"{src_w}x{src_h}",
+        "source_fps": info["fps"],
+        "crop": crop,
+        "output_resolution": "1080x1920",
+        **about_faces,
+        "face_positions": faces,
+        "duration": round(duration, 2),
+    }
+    if keyframes:
+        entry["crop_keyframes"] = keyframes
+    return entry
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Compute reframe coordinates")
-    parser.add_argument("--clips-dir", required=True, help="Directory with clip files")
-    parser.add_argument("--content-type", required=True,
-                        choices=["talking-head", "screen", "podcast"],
-                        help="Content type for reframing strategy")
-    parser.add_argument("--output", required=True, help="Output JSON file")
+    shorts_run.utf8_output()
+    parser = argparse.ArgumentParser(description="Compute one 9:16 crop per clip.")
+    parser.add_argument("--run", metavar="DIR", help="run folder; fills in the clips and the output file")
+    parser.add_argument("--clips-dir", help="folder with clip_*.mp4 files")
+    parser.add_argument("--output", help="output JSON file")
+    parser.add_argument("--content-type", required=True, choices=["talking-head", "screen", "podcast"],
+                        help="talking-head and podcast: a fixed crop on one person; "
+                             "screen: a wider crop that pans after the cursor")
     parser.add_argument("--zoom", type=float, default=0.55,
-                        help="Screen zoom level: fraction of source width to show (default: 0.55)")
+                        help="screen only: fraction of the source width to show (default: 0.55)")
     parser.add_argument("--no-cursor-track", action="store_true",
-                        help="Disable cursor tracking for screen content")
-
+                        help="screen only: keep the crop in the middle")
     args = parser.parse_args()
-
-    if not os.path.isdir(args.clips_dir):
-        print(json.dumps({"error": f"Clips directory not found: {args.clips_dir}"}))
-        sys.exit(1)
+    if bool(args.run) == bool(args.clips_dir or args.output) or not (args.run or (args.clips_dir and args.output)):
+        parser.error("give either --run DIR, or --clips-dir DIR and --output FILE")
+    if not 0 < args.zoom <= 1:
+        parser.error("--zoom must be above 0 and at most 1, for example 0.55")
 
     start = time.time()
+    try:
+        if args.run:
+            run = shorts_run.Run(args.run)
+            run.check_input()
+            clips, output_path = clips_of_run(run), run.path("reframe")
+        else:
+            clips, output_path = clips_of_folder(args.clips_dir), Path(args.output)
+        finder = None if args.content_type == "screen" else FaceFinder()
+        results = {clip.name: reframe_clip(clip, args.content_type, args.zoom, not args.no_cursor_track, finder)
+                   for clip in clips}
+        elapsed = round(time.time() - start, 2)
+        output_path.parent.mkdir(parents=True, exist_ok=True)
+        shorts_run.write_json(output_path, {
+            "content_type": args.content_type,
+            "clip_count": len(results),
+            "computation_time_sec": elapsed,
+            "clips": results,
+        })
+    except (DetectorError, shorts_run.RunError) as exc:
+        shorts_run.fail(exc)
+    except ImportError as exc:
+        shorts_run.fail(f"A Python package is missing: {exc.name}. Run: bash setup.sh")
+    except OSError as exc:
+        shorts_run.fail(f"Cannot write the result: {exc}. Check the folder and the free space")
 
-    clips = sorted(glob.glob(os.path.join(args.clips_dir, "clip_*.mp4")))
-    if not clips:
-        print(json.dumps({"error": f"No clip_*.mp4 files found in {args.clips_dir}"}))
-        sys.exit(1)
-
-    results = {}
-
-    for clip_path in clips:
-        clip_name = os.path.basename(clip_path)
-        src_w, src_h, fps, duration = get_video_info(clip_path)
-
-        if args.content_type == "talking-head":
-            face_positions = compute_face_track(clip_path, src_w, src_h)
-            crop = compute_crop_face_track(src_w, src_h, face_positions)
-            strategy = "face-track"
-            crop_keyframes = []
-        elif args.content_type == "screen":
-            if args.no_cursor_track:
-                crop = compute_crop_screen_static(src_w, src_h, zoom=args.zoom)
-                crop_keyframes = []
-                strategy = "framed"
-            else:
-                # Detect cursor positions
-                cursor_positions = detect_cursor_positions(
-                    clip_path, src_w, src_h, sample_interval=0.5
-                )
-                # Smooth the trajectory
-                cursor_positions = smooth_positions(cursor_positions, window=5)
-
-                if len(cursor_positions) >= 2:
-                    crop, crop_keyframes = compute_crop_screen_with_cursor(
-                        src_w, src_h, cursor_positions, zoom=args.zoom
-                    )
-                    strategy = "cursor-track"
-                else:
-                    crop = compute_crop_screen_static(src_w, src_h, zoom=args.zoom)
-                    crop_keyframes = []
-                    strategy = "framed"
-            face_positions = []
-        else:  # podcast
-            face_positions = compute_face_track(clip_path, src_w, src_h)
-            crop = compute_crop_face_track(src_w, src_h, face_positions)
-            strategy = "face-track"
-            crop_keyframes = []
-
-        entry = {
-            "strategy": strategy,
-            "source_resolution": f"{src_w}x{src_h}",
-            "crop": crop,
-            "output_resolution": "1080x1920",
-            "face_positions": face_positions if args.content_type != "screen" else [],
-            "duration": round(duration, 2),
-        }
-
-        if crop_keyframes:
-            entry["crop_keyframes"] = crop_keyframes
-
-        results[clip_name] = entry
-
-    elapsed = time.time() - start
-
-    output = {
-        "content_type": args.content_type,
-        "clip_count": len(results),
-        "computation_time_sec": round(elapsed, 2),
-        "clips": results,
-    }
-
-    os.makedirs(os.path.dirname(os.path.abspath(args.output)), exist_ok=True)
-    with open(args.output, "w") as f:
-        json.dump(output, f, indent=2)
-
-    # Print summary
     summary = {
         "action": "compute_reframe",
         "content_type": args.content_type,
         "clips_processed": len(results),
-        "computation_time_sec": round(elapsed, 2),
+        "computation_time_sec": elapsed,
     }
     for name, data in results.items():
-        s = {
-            "strategy": data["strategy"],
-            "crop": data["crop"],
-        }
+        summary[name] = {key: data[key] for key in ("strategy", "crop", "faces_seen", "followed") if key in data}
         if "crop_keyframes" in data:
-            s["keyframe_count"] = len(data["crop_keyframes"])
-        if data.get("face_positions"):
-            s["faces_detected"] = len(data["face_positions"])
-        summary[name] = s
-    print(json.dumps(summary, indent=2))
+            summary[name]["keyframe_count"] = len(data["crop_keyframes"])
+    print(json.dumps(summary, indent=2, ensure_ascii=False))
 
 
 if __name__ == "__main__":
