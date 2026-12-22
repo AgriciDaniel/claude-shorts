@@ -14,6 +14,10 @@ echo ""
 # Keep this the same as in requirements.txt.
 MEDIAPIPE="mediapipe>=0.10.0,<0.10.30"
 
+# PyAV 19 removed an option that faster-whisper uses to read audio.
+# Keep this the same as in requirements.txt.
+PYAV="av<19"
+
 # Those mediapipe releases have no build for Python 3.13 and newer.
 require_supported_python() {
     if "$VENV/bin/python3" -c "import sys; sys.exit(sys.version_info >= (3, 13))"; then
@@ -38,12 +42,12 @@ if [ -d "$HOME/.video-skill" ]; then
     VENV="$HOME/.video-skill"
     echo "[Python] Found shared venv at ~/.video-skill"
 
-    # Check if faster-whisper is already installed
-    if "$VENV/bin/python3" -c "import faster_whisper" 2>/dev/null; then
+    # Check if faster-whisper is already installed, with a PyAV it can use
+    if "$VENV/bin/python3" -c "import sys, av, faster_whisper; sys.exit(int(av.__version__.split('.')[0]) >= 19)" 2>/dev/null; then
         echo "[Python] faster-whisper already installed — skipping Python setup"
     else
         echo "[Python] Installing faster-whisper into shared venv..."
-        "$VENV/bin/pip" install --quiet faster-whisper
+        "$VENV/bin/pip" install --quiet faster-whisper "$PYAV"
     fi
 
     # Check mediapipe. opencv-python goes in the same command so that pip picks
@@ -85,7 +89,7 @@ else
     fi
 
     echo "[Python] Installing faster-whisper, mediapipe, numpy, opencv-python..."
-    "$VENV/bin/pip" install --quiet faster-whisper "$MEDIAPIPE" numpy opencv-python
+    "$VENV/bin/pip" install --quiet faster-whisper "$PYAV" "$MEDIAPIPE" numpy opencv-python
 fi
 
 echo "[Python] Venv ready: $VENV"
