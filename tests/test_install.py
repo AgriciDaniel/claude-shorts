@@ -27,6 +27,7 @@ import installer  # noqa: E402
 
 # What install.sh, uninstall.sh and the npm stand-in call. rsync is not among them.
 TOOLS = ("bash", "env", "dirname", "sed", "mkdir")
+VERSION_1 = "575fe5f"
 OLD_VERSIONS = ("a369fad", "3bdbbcb")  # main before the hotfix, and the hotfix
 
 
@@ -212,6 +213,24 @@ class Install(Case):
                 self.assertEqual((self.skill / rubric).read_bytes(), (self.source / rubric).read_bytes())
                 self.ok(self.install())
                 self.assertEqual(len(self.backups()), 1, "the second update has nothing to save")
+
+    def test_names_version_1_0_0_and_leaves_it_alone(self):
+        """It lives under another name, so Claude would go on loading it beside this one."""
+        old = self.config / "skills/claude-shorts"
+        old.mkdir(parents=True)
+        (old / "SKILL.md").write_text("---\nname: claude-shorts\n---\nA skill of somebody else.")
+        self.assertNotIn("1.0.0", self.ok(self.install()).text)
+        made = subprocess.run(["git", "-C", str(ROOT), "archive", VERSION_1, "SKILL.md", "scripts", "references", "remotion"],
+                              capture_output=True, timeout=30)
+        if made.returncode:
+            self.skipTest("version 1.0.0 is not in this clone")
+        with tarfile.open(fileobj=io.BytesIO(made.stdout)) as tar:
+            tar.extractall(old, **({"filter": "data"} if hasattr(tarfile, "data_filter") else {}))
+        before = self.files(old)
+        text = self.ok(self.install()).stdout
+        self.assertIn(f"Version 1.0.0 of this skill is still in {old}", text)
+        self.assertIn(f"mv '{old}' ", text)
+        self.assertEqual(self.files(old), before)
 
     def refused(self, *words):
         before = self.files(self.tmp)

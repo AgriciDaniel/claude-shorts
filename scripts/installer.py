@@ -23,6 +23,7 @@ import importlib  # noqa: E402
 import json  # noqa: E402
 import os  # noqa: E402
 import re  # noqa: E402
+import shlex  # noqa: E402
 import shutil  # noqa: E402
 import subprocess  # noqa: E402
 import tempfile  # noqa: E402
@@ -313,7 +314,24 @@ def install(source, config):
         print(f"You had changed {', '.join(edited)}. Your versions are in {backup}")
     if save_agent:
         print(f"An agent file with the same name was there. It is saved in {backup}")
+    if old := version_1(config):
+        print(f"""
+Version 1.0.0 of this skill is still in {old}
+Claude loads it too, as /claude-shorts, and it does not work any more. Nothing in it was changed.
+Move it away:  mv {shlex.quote(str(old))} {shlex.quote(str(Path.home() / "claude-shorts-1.0.0"))}
+Or, if you put nothing of your own in it, delete that folder.""")
     packages(skill / "remotion")
+
+
+def version_1(config):
+    """The folder of version 1.0.0, which had another name, or None. It is only ever named, never touched."""
+    old = config / "skills" / "claude-shorts"
+    try:
+        head = (old / "SKILL.md").read_text("utf-8", errors="replace")[:4000]
+    except OSError:
+        return None
+    ours = re.search(r"^name:\s*claude-shorts\s*$", head, re.M) and (old / "scripts/snap_boundaries.py").is_file()
+    return old if ours else None
 
 
 def version(source):
@@ -482,6 +500,7 @@ def left_over(config):
     found = [(env, "Python environment")]
     found += [(p, "older Python environment") for p in sorted(env.parent.glob(env.name + ".*")) if ENV_COPY.search(p.name)]
     found += [(config / "shorts-backups", "backups of your changed files")]
+    found += [(old, "version 1.0.0 of this skill, which Claude still loads") for old in [version_1(config)] if old]
     found += [(p, "speech model, also used by other faster-whisper programs")
               for p in sorted(Path(cache).glob("models--*faster-whisper*"))]
     found = [(path, what) for path, what in found if path.exists()]
