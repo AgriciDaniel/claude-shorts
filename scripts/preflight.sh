@@ -27,12 +27,10 @@ fi
 ERRORS=()
 WARNINGS=()
 
-# Tools read a name that begins with a dash as an option.
-no_dash() {
-    case "$1" in -*) printf './%s' "$1" ;; *) printf '%s' "$1" ;; esac
-}
-FILE="$(no_dash "$INPUT")"
-OUT="$(no_dash "$OUTPUT_DIR")"
+# A path that starts with a dash or holds a colon would be read as an option or address.
+as_path() { case "$1" in /*) printf '%s' "$1" ;; *) printf './%s' "$1" ;; esac; }
+FILE="$(as_path "$INPUT")"
+OUT="$(as_path "$OUTPUT_DIR")"
 
 # --- The video ---
 
@@ -75,7 +73,7 @@ fi
 
 # The run folder is made here, see shorts_run.py. It may not exist yet, then its disk is that of a parent.
 WORK="${SHORTS_TMP:-${TMPDIR:-${TEMP:-${TMP:-/tmp}}}}"
-SPACE="$(no_dash "$WORK")"
+SPACE="$(as_path "$WORK")"
 while [ ! -d "$SPACE" ] && [ "$SPACE" != "$(dirname "$SPACE")" ]; do
     SPACE="$(dirname "$SPACE")"
 done

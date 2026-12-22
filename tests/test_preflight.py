@@ -74,8 +74,21 @@ class Preflight(Case):
         self.assertEqual(done.stderr, "")
         return got
 
+    def test_a_path_like_an_address_is_opened_as_a_file(self):
+        """Such a folder can lie in a project. The stand-in for ffprobe notes what it is given and opens nothing."""
+        script(self.bin / "ffprobe", f'for last; do :; done\nprintf "%s" "$last" > "{self.tmp}/given"\n')
+        name = "http:/127.0.0.1/talk.mp4"
+        (self.tmp / name).parent.mkdir(parents=True)
+        self.clip(name)
+        for given, wanted in ((name, f"./{name}"), (f"{self.tmp}/{name}", f"{self.tmp}/{name}")):
+            with self.subTest(given):
+                self.check(given, passes=False)
+                self.assertEqual((self.tmp / "given").read_text(), wanted)
+
     def test_every_file_name_gives_valid_json(self):
-        for name in ("plain.mp4", "my talk.mp4", 'say "hi".mp4', "back\\slash.mp4", "-dash.mp4", "it's é 今日.mp4", "two\nlines.mp4"):
+        for name in ("plain.mp4", "my talk.mp4", 'say "hi".mp4', "back\\slash.mp4", "-dash.mp4", "it's é 今日.mp4", "two\nlines.mp4",
+                     # ffmpeg reads these as an address or a list, not as the file that is here.
+                     "data:talk.mp4", "concat:talk.mp4"):
             with self.subTest(name):
                 got = self.check(self.clip(name))
                 self.assertEqual(got["input"], name)
