@@ -331,7 +331,8 @@ class Uninstall(Case):
         self.ok(self.install())
         before = self.files(self.config)
         state = Path(pwd.getpwuid(os.getuid()).pw_dir) / ".local/state"
-        state.mkdir(parents=True, exist_ok=True)
+        if not state.is_dir():
+            self.skipTest(f"{state} is not there, and a test makes nothing in the real home")
         for place in (self.source, self.skill):
             done = subprocess.run([shutil.which("bwrap"), "--dev-bind", "/", "/", "--tmpfs", str(state),
                                    str(self.bin / "bash"), str(place / "uninstall.sh")],

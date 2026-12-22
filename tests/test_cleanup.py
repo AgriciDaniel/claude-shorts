@@ -131,7 +131,8 @@ class Cleanup(unittest.TestCase):
     @unittest.skipUnless(shutil.which("bwrap"), "needs bwrap to keep the real approval folder out")
     def test_command_line_without_a_person(self):
         state = Path(pwd.getpwuid(os.getuid()).pw_dir) / ".local/state"
-        state.mkdir(parents=True, exist_ok=True)
+        if not state.is_dir():
+            self.skipTest(f"{state} is not there, and a test makes nothing in the real home")
         before = self.there()
         done = subprocess.run(["bwrap", "--dev-bind", "/", "/", "--tmpfs", str(state), sys.executable, "-I",
                                str(ROOT / "scripts/cleanup.py"), "--run", str(self.run_.dir)],

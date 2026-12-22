@@ -52,4 +52,11 @@ www.contributor-covenant.org
 127.0.0.1
 localhost
 example.com
+www.example.com
 example.org
+# Made up addresses in tests/. No name can ever be registered under .invalid.
+money.invalid
+new.invalid
+other.invalid
+registry.invalid
+tracker.invalid

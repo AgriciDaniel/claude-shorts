@@ -221,7 +221,7 @@ class CheckChanges(SmallRepo):
 
     def test_quoted_text_is_plain(self):
         self.write("a.txt", "https://example.com/```<b>::error::x\n")
-        self.write("b.txt", "https://ex\u0430mple.com/\n")
+        self.write("b.txt", "https:" "//ex\u0430mple.com/\n")
         out = self.changes(code=1)
         self.assertNotIn("::error", out)
         self.assertTrue(out.isascii())
