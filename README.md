@@ -164,7 +164,7 @@ Plans and approvals are in `~/.local/state/skill-approvals`, in plain text, for 
 
 For version 2.0.0, on 2026-12-22:
 
-- **Tested by us:** Linux (Fedora 45) with an NVIDIA RTX 5070 Ti, Python 3.10 to 3.14, Node.js 24.
+- **Tested by us:** Linux (Fedora 45) with an NVIDIA RTX 5070 Ti and Node.js 24. From installation to finished files with Python 3.12, installation and transcription also with 3.14, unit tests with 3.10 to 3.14.
 - **Unit tests only:** macOS and Ubuntu, in this repository's CI.
 - **Not tested by us:** the whole skill on macOS or in WSL, other NVIDIA cards, AMD and Intel graphics.
 
