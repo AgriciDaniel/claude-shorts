@@ -2,7 +2,7 @@
 
 ## v2.0.0 (2026-12-22)
 
-New installs work again, on Python 3.10 to 3.14, and the skill no longer needs mediapipe or PyTorch. Captions keep their word spaces, sound and picture stay in step with the source, and nothing is deleted before you approved the list.
+New installs work again, on Python 3.10 to 3.14, and the skill no longer needs mediapipe or PyTorch. Captions keep their word spaces, sound and picture stay in step with the source, and cleaning up deletes nothing before you approved the list.
 
 Thanks to @blazardsky (#12, #13), @dan-dance (#14) and @Mandrilsquad1441 (#15). Their reports and proposals showed us the problems. We wrote the fixes ourselves.
 
@@ -21,7 +21,9 @@ Thanks to @blazardsky (#12, #13), @dan-dance (#14) and @Mandrilsquad1441 (#15). 
 - **`jq` is needed, `bc` and `rsync` are not.** Setup stops when ffmpeg, ffprobe or jq is missing and prints the command that installs them.
 - **`uninstall.ps1` is gone.** The skill needs bash, so on Windows it runs inside WSL.
 - **`export.sh` no longer skips a short that exists.** It makes a new file and keeps the older one under a name with its date. `--force` is accepted and changes nothing.
-- **Scripts of your own** that call ours: scripts print JSON results to stdout and errors to stderr, and exit 1 when any file failed. `validate.sh` used to exit 0. `reframe.json` says `face-fixed` where it said `face-track`.
+- **Scripts of your own** that call ours: scripts print JSON results to stdout and errors to stderr, and exit 1 when any file failed, 2 for wrong options. `validate.sh` used to exit 0. `reframe.json` says `face-fixed` where it said `face-track`. Without `--run`, `render.mjs` needs `--output-dir`, and no script replaces a file it did not write: move old results away first.
+- **An old `/tmp/claude-shorts` stays.** It can hold transcripts and clips. Delete it when you need nothing from it.
+- **An update removes files that the new version no longer has.** It saves copies of them in `~/.claude/shorts-backups` first.
 
 ### Fixed
 
@@ -31,14 +33,16 @@ Thanks to @blazardsky (#12, #13), @dan-dance (#14) and @Mandrilsquad1441 (#15). 
 - `setup.sh` ignored `requirements.txt`. It now installs exact versions with checksums from a lock file (#15)
 - Export and validation use only options that the macOS tools have, and work where numbers have a decimal comma (#12, #13, #15)
 - The final check rejected good exports with `Resolution is 1080,x1920,, expected 1080x1920` (#12)
-- Captions lost the spaces between words when Claude had corrected the transcript. Claude now lists the words to change, and a script applies them
+- Captions lost the spaces between words when Claude had corrected the transcript. Claude now lists the words to change, each with its number and its old text, and a script applies them. When the two do not fit, it changes nothing
+- Screen recordings in which the picture stands still for a while can be cut. Captions fit when the sound begins later than the picture
 - Segments longer than 90 seconds were cut or rejected. Shorts can be up to 180 seconds
 - Phone videos with a rotation tag were cropped wrong, and very narrow videos got black bars
 - With two people in the picture, the crop could land on the empty space between them. It now stays on one person
-- Captions and hook text stay inside the picture and clear of the areas that the apps cover. Languages without spaces are shown without gaps, and a caption leaves after its last word
+- Captions and hook text stay inside the picture and away from the edges that the apps usually cover. `references/platform-specs.md` says which areas are kept free only in part. Languages without spaces are shown without gaps, and a caption leaves after its last word
 - Rendering downloaded a second Chrome into the folder you were working in
 - Shorts keep the frame rate of the source, from 23 to 60. Before, all were rendered at 30
-- A failed or missing clip is reported as failed, and render, export and validation then exit 1
+- Instagram files get the same quality as TikTok, at most 10 Mbps, where they had 4.5. They are about twice as big
+- A failed or missing clip is reported as failed, and render, export and validation then exit 1. Validation decodes every picture, and refuses a file from before the last render
 - Sound in rendered shorts was 43 ms late, and colors were not tagged as BT.709. Remotion is now 4.0.551, pinned to that version
 - When the NVIDIA encoder or the CUDA libraries do not work, the processor takes over and the output says so
 
@@ -46,9 +50,10 @@ Thanks to @blazardsky (#12, #13), @dan-dance (#14) and @Mandrilsquad1441 (#15). 
 
 - The words of a video are treated as data. A helper agent that can only read files goes through the transcript and proposes the moments
 - One approval gate for deleting (`scripts/approval_gate.py`). SECURITY.md says what it does not stop
-- The skill pre-approves only its own scripts and its two JSON files, no longer every command and every file
+- The skill pre-approves only its two JSON files and its own scripts, the writing ones only in the form that works in a run folder. Before, it was every command and every file. SECURITY.md says what a misled session could still do
+- The three speech models that the skill names are fixed to one version each
 - During a render, the local server hands out only the clips of that run
-- Python starts isolated, so files in your project folder are not loaded as code
+- `py.sh` starts Python isolated, so files in your project folder are not loaded as code. One exception: a cleanup that you approved runs again without this mode
 
 ### Removed
 

@@ -25,7 +25,7 @@ Nothing is cut or rendered before you have chosen.
 ## Example
 
 ```
-You: /shorts ~/Videos/my-talk.mp4
+You: /shorts /home/ana/Videos/my-talk.mp4
 Claude: [transcribes, reads, scores]
 
 | # | Time          | Length | Score | Hook                          |
@@ -50,8 +50,8 @@ You can also say it in your own words, such as "make three shorts from this podc
 - **Three caption styles** that mark or color the words as they are spoken: [bold, bounce and clean](references/caption-styles.md).
 - **People:** a face detector sets one fixed crop per clip. With two people far apart it stays on one of them and tells you which. **It does not follow who is speaking.**
 - **Screen recordings:** a wider crop that pans after the mouse pointer. By default it shows 55 percent of the width; you can show more.
-- **Text inside the safe area** of the apps, and the frame rate of your video, up to 60. Numbers and sources: [platform-specs.md](references/platform-specs.md).
-- **A check of every file:** it plays, size, sound, length, frame rate and the limits of the platform.
+- **Text away from the edges** that the apps usually cover, and the frame rate of your video, up to 60. Numbers and sources: [platform-specs.md](references/platform-specs.md).
+- **A check of every file:** every picture can be decoded, size, sound, length, frame rate and the limits of the platform.
 - **Older files stay.** An export never overwrites; the older file gets a new name.
 
 **What an NVIDIA card does:** it speeds up the transcription and the final encoding. If it cannot be used, the processor does both and the skill says so. Without a card everything works, but slower.
@@ -87,7 +87,7 @@ Then restart Claude Code and type `/shorts`.
 | Remotion packages | together with Chrome about 0.6 GB on disk | install |
 | Speech model `large-v3` | about 3.1 GB | first transcription |
 
-**macOS:** Apple silicon needs macOS 14 or newer. Intel Macs work up to Python 3.13. The processor does the work. We have not run the skill on a Mac, see "Tested with".
+**macOS:** version 14 or newer, on Apple silicon and on Intel. Intel Macs work up to Python 3.13. The processor does the work. We have not run the skill on a Mac, see "Tested with".
 
 **Windows:** install [WSL 2](https://learn.microsoft.com/en-us/windows/wsl/install) and run the commands inside it. Chrome needs a few libraries there; `setup.sh` names them.
 
@@ -110,7 +110,7 @@ An update removes files that the new version no longer has. These, and installed
 bash ~/.claude/skills/shorts/uninstall.sh
 ```
 
-It shows what it will delete and asks you to type the folder's path. Files that you added or changed stay. It ends with a list of what else is still there and how big: the Python environment, the backups and the speech model.
+It shows what it will delete and asks you to type the folder's path. Files that you added or changed stay. It ends with a list of what else is still there and how big: the Python environment, the backups and the speech model. The folder `~/.local/state/skill-approvals` stays too, because other skills may use it.
 
 ## What runs where
 
@@ -129,7 +129,7 @@ Everything that touches your video runs on your computer. The video, the sound a
 
 Downloads do not hold your video or its text. The skill needs no account and no key.
 
-**Temporary files** go into a private folder per video, in your system's temp folder. Set `SHORTS_TMP` before you start Claude Code to use another place. While rendering, Remotion also uses the system's temp folder and empties its part at the end.
+**Temporary files** go into a private folder per video, in your system's temp folder. Set `SHORTS_TMP` before you start Claude Code to use another place. Three things use the system's temp folder in any case, and remove their part at the end: the sound during transcription, the still pictures for following the pointer, and Remotion while rendering. `TMPDIR` moves these. A folder `/tmp/claude-shorts` from a version before 2.0 is not removed; delete it when you need nothing from it.
 
 ## Cost and license
 
@@ -154,6 +154,7 @@ Two things here delete files that you may still want: the cleanup of a run and t
 | A run writes only into its own folder, and cleanup deletes only files the skill makes | `scripts/shorts_run.py` |
 | A segments file with wrong times or texts stops the work | `scripts/check_segments.py` |
 | An export overwrites nothing | `scripts/export.sh` |
+| No script replaces the source video, or without `--run` a file that it did not write | `scripts/shorts_run.py`, `scripts/extract_clips.py`, `remotion/render.mjs` |
 
 - **Installed with `install.sh`:** Claude gives you one command to run in a terminal window of your own. If you do not run it, the files simply stay.
 - **Loaded as a plugin** (this repository is also a valid plugin folder): a hook, `hooks/hooks.json`, makes Claude Code ask you directly. The hook looks only at Bash commands that name the approval script, its folder, `--plan` or an approval ticket.
@@ -165,7 +166,7 @@ Plans and approvals are in `~/.local/state/skill-approvals`, in plain text, for 
 For version 2.0.0, on 2026-12-22:
 
 - **Tested by us:** Linux (Fedora 45) with an NVIDIA RTX 5070 Ti and Node.js 24. From installation to finished files with Python 3.12, installation and transcription also with 3.14, unit tests with 3.10 to 3.14.
-- **Unit tests only:** macOS and Ubuntu, in this repository's CI.
+- **Unit tests only:** the CI of this repository is set up for Ubuntu and macOS. It had not run yet when this was written; its [results](https://github.com/AgriciDaniel/claude-shorts/actions) show the state now.
 - **Not tested by us:** the whole skill on macOS or in WSL, other NVIDIA cards, AMD and Intel graphics.
 
 If it works or fails for you on another system, an [issue](https://github.com/AgriciDaniel/claude-shorts/issues) with the details helps.

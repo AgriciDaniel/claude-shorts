@@ -22,7 +22,7 @@ There is an eval for this case in `evals/hostile-transcript`. It has not been ru
 
 ## Deleting needs approval
 
-`cleanup.py` and `uninstall.sh` make a plan and stop. They delete only after a person approved exactly that plan, once, within 15 minutes. Then they delete only the files on the list.
+`cleanup.py` and `uninstall.sh` make a plan and stop. They delete only after a person approved exactly that plan, once, within 15 minutes. Then they delete only the files on the list. An update with `install.sh` does not ask: it replaces files, and saves copies of those that you changed or that the new version dropped.
 
 - **As a plugin:** the hook in `hooks/hooks.json` makes Claude Code show its own prompt.
 - **With `install.sh`, in bypass mode or with `claude -p`:** the script refuses, and you approve in a terminal window of your own.
@@ -51,7 +51,8 @@ The hook fails open: if it cannot run, there is no approval, and the script refu
 - **Python:** exact versions with checksums in `requirements.lock` and `requirements-gpu.lock`, installed with `--require-hashes` and only as ready-made builds, into an environment of its own.
 - **Node:** `npm ci` from `remotion/package-lock.json`, which holds checksums. Install scripts of those packages run with your rights.
 - **Face detection model:** part of this repository, with source, commit and license in `models/README.md`. Its checksum is tested before use.
-- **Not covered by a checksum of ours:** the Chrome that Remotion downloads, and the speech model from Hugging Face.
+- **Speech model:** `large-v3`, `large-v3-turbo` and `small` are fixed to one commit on Hugging Face each. Another name that you give takes the newest version.
+- **Not covered by a checksum of ours:** the Chrome that Remotion downloads, and the content of the speech models.
 - `setup.sh` and `install.sh` need no administrator rights and install nothing system-wide.
 
 The [README](README.md#what-runs-where) lists every host the skill contacts.

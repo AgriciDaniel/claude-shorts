@@ -233,7 +233,7 @@ bash "${CLAUDE_SKILL_DIR}/scripts/validate.sh" --run "RUN_DIR" --platform PLATFO
 
 Then report, from these two results and not from memory:
 * Every file, with platform, length and size.
-* What was checked: it plays, 1080x1920, H.264, sound that is not silent, length, frame rate, file
+* What was checked: every picture can be decoded, 1080x1920, H.264, sound that is not silent, length, frame rate, file
   size for the platform. You did not watch the videos, so ask the person to.
 * Everything in `not_checked`, `warnings`, `issues` and `failures`, with the reason.
 * A kept older file (`older_file_kept`): nothing is overwritten.
