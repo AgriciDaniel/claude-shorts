@@ -158,6 +158,13 @@ class Text(unittest.TestCase):
                        for p in (ROOT / d).rglob("*") if p.is_file() and "results" not in p.parts)]:
             self.assertNotRegex(read(name), "[\u2013\u2014]", name)
 
+    def test_the_setting_for_the_edges_shows_them(self):
+        from compute_reframe import crop_size
+        zoom = re.search(r"left and right edges have to stay visible\?\*\* If yes,\s+use `--zoom ([\d.]+)`", BODY).group(1)
+        self.assertEqual(crop_size(2560, 1440, float(zoom))[0], 2560)
+        grader = re.search(r"pattern: '(.*)'", read("evals/screen-recording-settings/graders/wide.md")).group(1)
+        self.assertEqual([bool(re.search(grader, f"--zoom {z} --no")) for z in ("1", "1.0", "0.85", "0.9", "0.1")], [True, True, False, False, False])
+
     def test_files_of_a_run(self):
         known = {*shorts_run.FILES.values(), shorts_run.MARK}
         for name in set(re.findall(r"RUN_DIR/([\w.]+)", BODY)):

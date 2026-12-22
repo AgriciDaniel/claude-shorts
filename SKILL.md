@@ -136,7 +136,7 @@ Then ask with AskUserQuestion:
 2. **Caption style?** bold, bounce or clean (see the table under Settings).
 3. **Platform?** youtube, tiktok, instagram or all.
 4. For `screen`: **does text or a menu near the left and right edges have to stay visible?** If yes,
-   use `--zoom 0.85` in step 8. The default shows 55 percent of the width.
+   use `--zoom 1` in step 8, the whole width. The default shows 55 percent; 0.85 cuts off both edges.
 
 If the answers come back empty, or there is no such tool, ask in a normal message and stop there.
 "None" means: ask what was missing and go back to step 4.
@@ -270,7 +270,7 @@ plan lasts 15 minutes. The video and the exported shorts are never in it.
 | Language | found by itself | `transcribe.py --language ro` | step 2 |
 | Listening for silence | on | `snap_boundaries.py --no-silence` | step 7 |
 | Content type | the guess of step 3 | `compute_reframe.py --content-type podcast` | step 8 |
-| Width shown (`screen`) | `0.55` | `compute_reframe.py --zoom 0.85` | step 8 |
+| Width shown (`screen`) | `0.55` | `compute_reframe.py --zoom 1` | step 8 |
 | Pan after the pointer (`screen`) | on | `compute_reframe.py --no-cursor-track` | step 8 |
 | Caption style | what they chose | `render.mjs --style clean` | step 9 |
 | Platform | what they chose | `--platform tiktok` for `export.sh` and `validate.sh` | step 10 |
