@@ -102,7 +102,7 @@ bash install.sh
 bash ~/.claude/skills/shorts/setup.sh
 ```
 
-If you changed installed files, your versions are saved in `~/.claude/shorts-backups` first. Coming from a version before 2.0, the old Python environment is kept as `~/.shorts-skill.old-DATE`; delete it when `/shorts` works. The environment `~/.video-skill` is no longer used.
+An update removes files that the new version no longer has. These, and installed files that you changed, are saved in `~/.claude/shorts-backups` first; files that you added stay where they are. Coming from a version before 2.0, the old Python environment is kept as `~/.shorts-skill.old-DATE`; delete it when `/shorts` works. The environment `~/.video-skill` is no longer used.
 
 ### Uninstall
 

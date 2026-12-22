@@ -176,6 +176,20 @@ class Install(Case):
         self.assertIn("scripts/old_helper.py", self.ok(self.install()).stdout)
         self.assertFalse((self.skill / "scripts/old_helper.py").exists())
         self.assertTrue((self.skill / "scripts/mine.py").exists())
+        self.assertEqual(self.files(self.backups()[0]), {"shorts/scripts/old_helper.py": b"pass"})
+
+    def test_a_file_that_the_manifest_wrongly_names_is_saved_before_it_goes(self):
+        """The manifest is a plain file. Whoever adds a name and its checksum makes the file look like ours."""
+        self.ok(self.install())
+        note, path = self.skill / "references/my-notes.md", self.skill / "install-manifest.json"
+        note.write_text("mine")
+        manifest = json.loads(path.read_text())
+        manifest["files"]["references/my-notes.md"] = installer.sha256(note)
+        path.write_text(json.dumps(manifest))
+        done = self.ok(self.install())
+        backup, = self.backups()
+        self.assertIn(f"references/my-notes.md. Copies are in {backup}", done.stdout)
+        self.assertEqual(self.files(backup), {"shorts/references/my-notes.md": b"mine"})
 
     def test_updates_old_versions_that_have_no_manifest(self):
         for commit in OLD_VERSIONS:

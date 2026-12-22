@@ -274,9 +274,11 @@ def install(source, config):
     if agent.is_dir():
         raise InstallError(f"{agent} is a folder, but a file belongs there. Nothing was changed. Move it away, then run this again.")
     agent_ours = agent_there and agent.is_file() and sha256(agent) in (manifest.get("agent"), manifest.get("previous_agent"), agent_hash)
-    save_agent = agent if agent_hash and agent_there and not agent_ours else None
-
-    backup = back_up(config, skill, edited, legacy, save_agent) if edited or legacy or save_agent else None
+    # Dropped files are saved even when they look like ours: the manifest that says so is a plain file.
+    drop_agent = agent_ours and not agent_hash
+    save_agent = agent if drop_agent or (agent_hash and agent_there and not agent_ours) else None
+    save = sorted({*edited, *dropped})
+    backup = back_up(config, skill, save, legacy, save_agent) if save or legacy or save_agent else None
 
     new = {"skill": "claude-shorts", "format": 1, "version": version(source),
            "installed": time.strftime("%Y-%m-%dT%H:%M:%S%z"), "files": hashes, "agent": agent_hash}
@@ -291,7 +293,7 @@ def install(source, config):
         remove_empty(skill, dropped)
         if agent_hash:
             replace_file(agent_source.read_bytes(), agent, 0o644)
-        elif agent_ours:
+        elif drop_agent:
             agent.unlink()
         write_manifest(skill, new)
     except OSError as exc:
@@ -304,7 +306,7 @@ def install(source, config):
     else:
         print(f"Note: agents/{AGENT} is not in this copy, so it was not installed.")
     if dropped:
-        print(f"Removed, this version no longer has them: {', '.join(dropped)}")
+        print(f"Removed, this version no longer has them: {', '.join(dropped)}. Copies are in {backup}")
     if legacy:
         print(f"The old version was saved whole in {backup}")
     elif edited:
