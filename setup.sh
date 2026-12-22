@@ -264,3 +264,8 @@ echo ""
 echo "=== Setup complete ==="
 echo "Python: $VENV"
 echo "Use /shorts in Claude Code."
+
+OLD="$("$VENV/bin/python3" -I "$HERE/scripts/installer.py" old-copies || true)"
+if [ -n "$OLD" ]; then
+    printf '\nWARNING: %s\n' "$OLD"
+fi

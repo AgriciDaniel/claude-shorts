@@ -28,7 +28,8 @@ class Case(unittest.TestCase):
     def call(self, name, *args, **env):
         done = subprocess.run(["bash", str(self.root / "scripts" / name), *args], cwd=self.tmp,
                               env={**os.environ, "HOME": str(self.tmp), "PATH": f"{self.bin}:{os.environ['PATH']}",
-                                   "SHORTS_VENV": str(self.tmp / "env"), **env},
+                                   "SHORTS_VENV": str(self.tmp / "env"),
+                                   "CLAUDE_CONFIG_DIR": str(self.tmp / ".claude"), **env},
                               stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=30)
         return done
 
@@ -152,6 +153,15 @@ class Preflight(Case):
         got = self.check(name, passes=False, SHORTS_VENV="env")
         self.assertEqual(got["venv"], "none")
         self.assertIn("Give the whole path", got["errors"][-1])
+
+    def test_an_old_copy_with_open_rights_is_a_warning(self):
+        old = self.tmp / ".claude/skills/shorts"
+        for name in ("scripts/snap_boundaries.py", "remotion/render.mjs"):
+            script(old / name, "")
+        (old / "SKILL.md").write_text("---\nname: shorts\nallowed-tools:\n  - Bash\n  - Read\n---\n")
+        warning, = self.check(self.clip("a.mp4"))["warnings"]
+        self.assertIn(f"mv {old} ", warning)
+        self.assertIn("lets Claude run any command", warning)
 
     def test_existing_exports_are_mentioned(self):
         (self.tmp / "-out").mkdir()

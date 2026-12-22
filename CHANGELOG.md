@@ -9,7 +9,7 @@ Thanks to @blazardsky (#12, #13), @dan-dance (#14) and @Mandrilsquad1441 (#15). 
 ### Update from 1.x
 
 1. Get the new version, then run `bash install.sh` and `bash ~/.claude/skills/shorts/setup.sh`. The old skill folder is saved in `~/.claude/shorts-backups`, and the old Python environment is kept as `~/.shorts-skill.old-DATE`. Delete both when the new version works for you.
-2. If you once installed version 1.0.0, its folder `~/.claude/skills/claude-shorts` is still active beside this one. `install.sh` names it and shows the command that moves it away. It does not touch it.
+2. Move older copies away. A version before 2.0 lets Claude run any command without asking you, as long as its folder is there. That is `~/.claude/skills/claude-shorts` if you once installed version 1.0.0, and `~/.claude/skills/shorts` if you now use the plugin. `install.sh`, `setup.sh` and the first step of `/shorts` name such a folder and show the command. They do not touch it.
 3. Restart Claude Code.
 
 **To go back to 1.1.0** (commit `a369fad`): run `bash ~/.claude/skills/shorts/uninstall.sh`, then in your clone `git checkout a369fad && bash install.sh`, and `npm ci` in `~/.claude/skills/shorts/remotion`. If you have a `~/.shorts-skill.old-DATE`, delete `~/.shorts-skill` and give the old one that name again.

@@ -102,7 +102,7 @@ bash install.sh
 bash ~/.claude/skills/shorts/setup.sh
 ```
 
-An update removes files that the new version no longer has. These, and installed files that you changed, are saved in `~/.claude/shorts-backups` first; files that you added stay where they are. Version 1.0.0 used the folder `~/.claude/skills/claude-shorts`, and Claude goes on loading it: if you have it, `install.sh` shows you how to move it away. Coming from a version before 2.0, the old Python environment is kept as `~/.shorts-skill.old-DATE`; delete it when `/shorts` works. The environment `~/.video-skill` is no longer used.
+An update removes files that the new version no longer has. These, and installed files that you changed, are saved in `~/.claude/shorts-backups` first; files that you added stay where they are. **Remove older copies first or right after:** a version before 2.0 lets Claude run any command without asking you, as long as its folder is there. `install.sh` replaces `~/.claude/skills/shorts`. The folder `~/.claude/skills/claude-shorts` of version 1.0.0, and `~/.claude/skills/shorts` when you now use the plugin, stay active until you move them away; `setup.sh` and the first step of `/shorts` print the command. Coming from a version before 2.0, the old Python environment is kept as `~/.shorts-skill.old-DATE`; delete it when `/shorts` works. The environment `~/.video-skill` is no longer used.
 
 ### Uninstall
 

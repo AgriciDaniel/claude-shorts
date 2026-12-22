@@ -230,7 +230,30 @@ class Install(Case):
         text = self.ok(self.install()).stdout
         self.assertIn(f"Version 1.0.0 of this skill is still in {old}", text)
         self.assertIn(f"mv '{old}' ", text)
+        self.assertIn("lets Claude run any command", text)
         self.assertEqual(self.files(old), before)
+        self.assertIn("lets Claude run any command", self.old_copies(self.source))
+
+    def old_copies(self, root):
+        done = subprocess.run([sys.executable, "-I", str(root / "scripts/installer.py"), "old-copies"], env=self.env(),
+                              capture_output=True, text=True, timeout=30)
+        self.assertEqual((done.returncode, done.stderr), (0, ""))
+        return done.stdout
+
+    def test_a_plugin_names_an_old_copy_in_the_skills_folder(self):
+        """A plugin is not installed by install.sh, so an older skills/shorts stays beside it with its open rights."""
+        self.assertEqual(self.old_copies(self.source), "")
+        self.old_install(OLD_VERSIONS[0])
+        before = self.files(self.config)
+        text = self.old_copies(self.source)
+        self.assertEqual(text.count("\n"), 1, text)
+        for words in (str(self.skill), "before 2.0", "lets Claude run any command", f"mv '{self.skill}' "):
+            self.assertIn(words, text)
+        self.assertEqual(self.files(self.config), before)
+        self.ok(self.install())
+        self.assertEqual(self.old_copies(self.source), "", "this version asks for its rights one by one")
+        (self.skill / "SKILL.md").write_text("---\nname: shorts\n---\nAnother skill about short trousers.")
+        self.assertEqual(self.old_copies(self.source), "")
 
     def refused(self, *words):
         before = self.files(self.tmp)

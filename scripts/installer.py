@@ -314,12 +314,8 @@ def install(source, config):
         print(f"You had changed {', '.join(edited)}. Your versions are in {backup}")
     if save_agent:
         print(f"An agent file with the same name was there. It is saved in {backup}")
-    if old := version_1(config):
-        print(f"""
-Version 1.0.0 of this skill is still in {old}
-Claude loads it too, as /claude-shorts, and it does not work any more. Nothing in it was changed.
-Move it away:  mv {shlex.quote(str(old))} {shlex.quote(str(Path.home() / "claude-shorts-1.0.0"))}
-Or, if you put nothing of your own in it, delete that folder.""")
+    for line in old_copies(config):
+        print("", line, "Or, if you put nothing of your own in it, delete that folder.", sep="\n")
     packages(skill / "remotion")
 
 
@@ -332,6 +328,18 @@ def version_1(config):
         return None
     ours = re.search(r"^name:\s*claude-shorts\s*$", head, re.M) and (old / "scripts/snap_boundaries.py").is_file()
     return old if ours else None
+
+
+def old_copies(config):
+    """One line for each older copy that Claude still loads. Those versions could use every command without asking."""
+    found = [("Version 1.0.0", version_1(config), "claude-shorts-1.0.0")]
+    skill = config / "skills" / "shorts"
+    if looks_like_us(skill) and re.search(r"^\s*-\s*Bash\s*$", (skill / "SKILL.md").read_text("utf-8", errors="replace")[:4000], re.M):
+        found.append(("A version from before 2.0", skill, "claude-shorts-before-2.0"))
+    return [f"{what} of this skill is still in {old} and nothing in it was changed. Claude loads it too, and that old copy lets "
+            "Claude run any command and change any file without asking you. Move it away yourself, in a terminal, then restart "
+            f"Claude Code:  mv {shlex.quote(str(old))} {shlex.quote(str(Path.home() / away))}"
+            for what, old, away in found if old]
 
 
 def version(source):
@@ -505,7 +513,7 @@ def left_over(config):
     found = [(env, "Python environment")]
     found += [(p, "older Python environment") for p in sorted(env.parent.glob(env.name + ".*")) if ENV_COPY.search(p.name)]
     found += [(config / "shorts-backups", "backups of your changed files")]
-    found += [(old, "version 1.0.0 of this skill, which Claude still loads") for old in [version_1(config)] if old]
+    found += [(old, "version 1.0.0 of this skill, which Claude still loads and which lets it run any command") for old in [version_1(config)] if old]
     found += [(p, "speech model, also used by other faster-whisper programs")
               for p in sorted(Path(cache).glob("models--*faster-whisper*"))]
     found = [(path, what) for path, what in found if path.exists()]
@@ -589,6 +597,7 @@ def main():
     node.add_argument("folder")
     node.add_argument("--if-needed", action="store_true", help="skip npm ci when the packages match the lock file")
     sub.add_parser("check", help="test the packages of this Python and the face model")
+    sub.add_parser("old-copies", help="name older copies of the skill that Claude still loads")
     swap = sub.add_parser("swap-env", help="put a finished environment in place and keep the old one")
     swap.add_argument("new")
     swap.add_argument("env")
@@ -600,6 +609,9 @@ def main():
             uninstall(config_dir(args.config_dir), args.plan)
         elif args.verb == "packages":
             packages(args.folder, args.if_needed)
+        elif args.verb == "old-copies":
+            for line in old_copies(config_dir(None)):
+                print(line)
         elif args.verb == "swap-env":
             swap_env(args.new, args.env)
         else:

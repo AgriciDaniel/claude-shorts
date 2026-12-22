@@ -40,6 +40,8 @@ The hook fails open: if it cannot run, there is no approval, and the script refu
 
 `allowed-tools` in `SKILL.md` lets Claude use some tools without asking while the skill runs: Read, the question tool, agents, the two JSON files that it writes into the run folder, and the scripts of this skill, each by its full path. The scripts that write are covered only in the form with `--run`, where they write into the run folder, and exports go to your output folder without replacing anything. A misled session could still use what is allowed: start a long transcription, name another speech model from Hugging Face with `--model`, or make exports in a folder of its choice. It is not a sandbox: other commands still go through your own permission settings. `approval_gate.py` is not on the list. `cleanup.py` is, because without approval it only makes a plan.
 
+**An older copy has more rights.** Versions before 2.0 pre-approved every command and every file. While such a copy is in Claude's skills folder, Claude can load it instead of this one, and the limits above do not hold. `install.sh`, `setup.sh` and `preflight.sh` name a copy that they find and print the command that moves it away. They do not move it.
+
 ## Your files
 
 - **One folder per run,** readable only by you, in the temp folder or in `SHORTS_TMP`. `shorts_run.py` refuses folders of other users, links that lead out, and names it does not know. It holds the cut clips and the transcript until you clean it up.

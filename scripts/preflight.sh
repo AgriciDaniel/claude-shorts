@@ -127,6 +127,10 @@ else
             ERRORS+=("$line $SETUP")
         done <<<"${FOUND:-The Python environment $VENV does not work.}"
     fi
+    # An older copy beside this one has more rights. As a plugin, nothing else would say so.
+    while IFS= read -r line; do
+        [ -z "$line" ] || WARNINGS+=("$line")
+    done <<<"$(bash "$HERE/py.sh" "$HERE/installer.py" old-copies 2>/dev/null || true)"
 fi
 
 # --- Result ---

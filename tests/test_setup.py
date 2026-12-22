@@ -143,6 +143,20 @@ class Setup(unittest.TestCase):
         self.assertTrue((fresh / "bin/python3").exists())
         self.assertFalse(box.venv.exists())
 
+    def test_an_old_copy_with_open_rights_is_named(self):
+        box = self.sandbox()
+        done = box.setup()
+        self.ok(done)
+        self.assertNotIn("any command", done.text)
+        old = box.home / ".claude/skills/claude-shorts"
+        (old / "scripts").mkdir(parents=True)
+        (old / "scripts/snap_boundaries.py").touch()
+        (old / "SKILL.md").write_text("---\nname: claude-shorts\nallowed-tools:\n  - Bash\n---\n")
+        done = box.setup()
+        self.ok(done)
+        self.assertIn(f"mv {old} ", done.stdout)
+        self.assertIn("lets Claude run any command", done.stdout)
+
     def test_environment_on_another_disk_stays_there(self):
         box = self.sandbox()
         disk = box.tmp / "disk/env"
