@@ -83,6 +83,7 @@ export const HookOverlay: React.FC<HookOverlayProps> = ({ line1, line2, plate })
     >
       {line1 && (
         <div
+          dir="auto"
           style={{
             ...LINE1,
             fontSize: fitSize(line1, LINE1, 3),
@@ -97,6 +98,7 @@ export const HookOverlay: React.FC<HookOverlayProps> = ({ line1, line2, plate })
       )}
       {line2 && (
         <div
+          dir="auto"
           style={{
             ...LINE2,
             fontSize: fitSize(line2, LINE2, 2),

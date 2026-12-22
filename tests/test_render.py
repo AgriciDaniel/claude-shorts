@@ -294,6 +294,32 @@ class RenderRun(unittest.TestCase):
         left = [p.name for p in self.temp.iterdir() if p.name != "node-compile-cache"]
         self.assertEqual(left, [])
 
+    def test_a_stopped_render_leaves_nothing_in_the_temp_folder(self):
+        # A run of its own, because this class looks at the files of the other one.
+        with tempfile.TemporaryDirectory() as folder:
+            tmp = Path(folder).resolve()
+            (tmp / "v.mp4").write_bytes(b"x")
+            with mock.patch.dict(os.environ, {"SHORTS_TMP": str(tmp / "runs")}):
+                job = shorts_run.new(tmp / "v.mp4")
+            shutil.copy(self.job.clip(1), job.clip(1))
+            for name in ("reframe", "transcript"):
+                shutil.copy(self.job.path(name), job.path(name))
+            shorts_run.write_json(job.path("snapped"), {"style": "bold", "segments": [{"id": 1, "start": 100, "end": 102}]})
+            temp = tmp / "temp"
+            temp.mkdir()
+            process = subprocess.Popen(["node", str(RENDER), "--run", str(job.dir)], stdout=subprocess.DEVNULL, stderr=subprocess.PIPE,
+                                       env={**os.environ, "SHORTS_VENV": sys.prefix, "TMPDIR": str(temp)})
+            for line in process.stderr:
+                if json.loads(line).get("status") == "starting" and b'"render"' in line:
+                    break
+            self.assertTrue(list(temp.glob("shorts-render-*")))
+            process.terminate()
+            process.stderr.read()
+            process.stderr.close()
+            self.assertEqual(process.wait(30), 143)
+            self.assertEqual(list(temp.glob("shorts-render-*")), [])
+            self.assertEqual(list(job.path("render").iterdir()), [])
+
     def test_a_missing_cleaned_transcript_is_mentioned(self):
         self.assertTrue(any("transcript_cleaned.json" in line.get("note", "") for line in self.lines))
 

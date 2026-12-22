@@ -219,6 +219,10 @@ async function renderAll(jobs, results, failed) {
   // Also runs after Ctrl+C: Remotion ends the browser and the process then.
   const clean = () => leftovers.forEach((file) => fs.rmSync(file, { recursive: true, force: true }));
   process.on("exit", clean);
+  // Without these, a stopped program leaves its files: Node does not run "exit" for a signal.
+  for (const [signal, code] of [["SIGINT", 130], ["SIGTERM", 143], ["SIGHUP", 129]]) {
+    process.once(signal, () => process.exit(code));
+  }
 
   let server, browser;
   try {
