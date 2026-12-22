@@ -134,6 +134,20 @@ class CommandLine(unittest.TestCase):
         self.assertEqual((found["clip_03.mp4"]["source_resolution"], found["clip_03.mp4"]["source_fps"]), ("1280x720", 50))
         self.assertEqual(found["clip_03.mp4"]["followed"], "nobody")
 
+    def test_a_still_screen_has_no_pointer_to_follow(self):
+        clips = self.tmp / "clips [1]"
+        clips.mkdir()
+        film(clips / "clip_01.mp4", picture(1280, 720))
+        entry = self.folder("screen")["clip_01.mp4"]
+        self.assertEqual(entry["strategy"], "framed")
+        self.assertNotIn("crop_keyframes", entry)
+
+    def test_the_picture_rests_while_the_pointer_rests(self):
+        places = [{"t": t, "x_norm": 0.3 if t < 14 else 0.6} for t in range(17)]
+        _, frames = compute_reframe.compute_crop_screen_with_cursor(1920, 1080, places)
+        self.assertEqual([f["t"] for f in frames[:3]], [0, 13, 14])
+        self.assertEqual(frames[0]["x"], frames[1]["x"])
+
     def test_two_people_and_moving_cursor(self):
         clips = self.tmp / "clips [1]"
         clips.mkdir()

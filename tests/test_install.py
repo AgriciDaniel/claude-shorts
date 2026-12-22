@@ -312,12 +312,13 @@ class Uninstall(Case):
                 code = installer.main()
             except SystemExit as stop:
                 code = stop.code
-        return code, out.getvalue() + err.getvalue()
+        self.stdout, self.stderr = out.getvalue(), err.getvalue()
+        return code, self.stdout + self.stderr
 
     def plan(self):
         code, text = self.call()
         self.assertEqual(code, 3, text)
-        return json.loads(text)
+        return json.loads(self.stdout)
 
     def approve(self, plan):
         os.environ[approval_gate.TICKET_ENV] = approval_gate._issue(plan["plan_id"])
@@ -345,6 +346,16 @@ class Uninstall(Case):
                                    capture_output=True, text=True).stdout
             self.assertEqual(found, plan["plan_id"] + "\n")
             self.assertEqual(self.files(self.config), before)
+
+    def test_every_name_is_shown_before_the_question(self):
+        self.ok(self.install())
+        (self.skill / "my notes.md").write_text("mine")
+        manifest = json.loads((self.skill / "install-manifest.json").read_text())
+        self.plan()
+        going, staying = self.stderr.split("Would stay:\n")
+        self.assertEqual({line.strip() for line in going.splitlines()[1:]},
+                         {*manifest["files"], "remotion/node_modules/", str(self.config / "agents" / installer.AGENT)})
+        self.assertEqual(staying, "  my notes.md\n")
 
     def test_plan_names_what_goes_and_what_stays(self):
         self.ok(self.install())

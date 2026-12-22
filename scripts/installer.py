@@ -439,6 +439,11 @@ def uninstall(config, plan_id):
         print(f"Nothing of this skill is left in {skill}. These files are yours: {', '.join(keeps)}")
         return left_over(config)
 
+    if not plan_id:  # the plan itself has room for 20 lines, so the full list goes here
+        print("Would be deleted:", *(f"  {rel}" for rel in [*plan["files"], *(g + "/" for g in plan["generated"])]),
+              *([f"  {plan['agent']}"] if plan["agent_state"] == "delete" else []), *([] if keeps else [f"  {MANIFEST}"]),
+              *(["Would stay:"] if keeps else []), *(f"  {rel}" for rel in keeps), sep="\n", file=sys.stderr)
+
     import approval_gate
     approval_gate.gate_or_exit(
         plan_id, app="claude-shorts", action="uninstall the shorts skill", target=str(skill), items=count,

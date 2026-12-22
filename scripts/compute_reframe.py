@@ -130,6 +130,7 @@ def detect_cursor_positions(clip_path, src_w, src_h, duration, sample_interval=0
 
     cursor_positions = []
     last_known_x = 0.5  # default to center
+    moved = False
 
     for i in range(1, len(frames)):
         ts, curr = frames[i]
@@ -169,12 +170,16 @@ def detect_cursor_positions(clip_path, src_w, src_h, duration, sample_interval=0
             # Pick the candidate closest to last known position (smooth tracking)
             best = min(cursor_candidates, key=lambda c: c["dist_from_last"])
             last_known_x = best["x_norm"]
+            moved = True
             cursor_positions.append({"t": round(ts, 2), "x_norm": round(best["x_norm"], 4)})
         else:
             # No cursor-sized change detected; could be:
             # - cursor not moving (use last known)
             # - large scroll event (ignore, keep position)
             cursor_positions.append({"t": round(ts, 2), "x_norm": round(last_known_x, 4)})
+
+    if not moved:
+        return []  # nothing to follow, and nobody should be told that a pointer was seen
 
     # Add initial position (use first detected or center)
     if cursor_positions:
@@ -256,6 +261,9 @@ def compute_crop_screen_with_cursor(src_w, src_h, cursor_positions, zoom=0.55):
             curr_x = keyframes[i]["x"]
             # Keep keyframe if position changed by more than 2% of crop width
             if abs(curr_x - prev_x) > crop_w * 0.02:
+                # The picture rests until the pointer moves again. Without this it would drift all the time.
+                if keyframes[i - 1]["t"] > filtered[-1]["t"]:
+                    filtered.append({"t": keyframes[i - 1]["t"], "x": prev_x})
                 filtered.append(keyframes[i])
         filtered.append(keyframes[-1])
         keyframes = filtered
