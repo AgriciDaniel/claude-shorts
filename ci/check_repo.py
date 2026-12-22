@@ -24,7 +24,7 @@ HIDDEN = re.compile("[\u00ad\u061c\u180e\u200b-\u200f\u202a-\u202e\u2060-\u206f\
 DASH = re.compile("[\u2013\u2014]")
 VERSION = r"(\d+\.\d+\.\d+(?:-[\w.]+)?)"
 # The gate is an exact copy that several repos share. A new version changes this line and the file together.
-GATE_VERSION, GATE_SHA256 = "1.0.6", "cb9bdb1798d96ca23d13f5ed5770d31b0a18ea39171e888c8a7179fe6959a9da"
+GATE_VERSION, GATE_SHA256 = "1.0.7", "66cbf6193292a131ebe844e9b18c8902786eaefb1ac9168f53beb5c971c58f02"
 
 
 def text_files(root):

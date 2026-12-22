@@ -140,7 +140,10 @@ class Cleanup(unittest.TestCase):
         if "bwrap:" in done.stderr:
             self.skipTest("bwrap does not work here: " + done.stderr.strip())
         self.assertEqual(done.returncode, 3, done.stdout + done.stderr)
-        self.assertEqual(json.loads(done.stdout)["status"], "approval_required")
+        answer = json.loads(done.stdout)
+        self.assertEqual(answer["status"], "approval_required")
+        # py.sh starts this script with -I. The approved run must have it too, or it could load a file of the user.
+        self.assertRegex(answer["next"]["in_claude_code_with_the_plugin"], r"python3 -I \S*approval_gate\.py")
         self.assertEqual(self.there(), before)
 
 

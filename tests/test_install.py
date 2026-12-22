@@ -365,6 +365,7 @@ class Uninstall(Case):
             self.assertEqual(done.returncode, 3, done.stdout + done.stderr)
             plan = json.loads(done.stdout)
             self.assertEqual(plan["plan"]["target"], str(self.skill))
+            self.assertRegex(plan["next"]["in_claude_code_with_the_plugin"], r"python3 -I ")
             # uninstall.sh reads the plan id with sed, because jq may be missing.
             found = subprocess.run(["sed", "-n", r's/^ *"plan_id": "\([0-9a-f]*\)".*/\1/p'], input=done.stdout,
                                    capture_output=True, text=True).stdout

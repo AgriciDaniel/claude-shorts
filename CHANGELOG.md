@@ -56,7 +56,7 @@ Without that old environment, or a `~/.video-skill` that still works, there is n
 - The skill pre-approves only its two JSON files and its own scripts, the writing ones only in the form that works in a run folder. Before, it was every command and every file. SECURITY.md says what a misled session could still do
 - The three speech models that the skill names are fixed to one version each
 - During a render, the local server hands out only the clips of that run
-- `py.sh` starts Python isolated, so files in your project folder are not loaded as code. One exception: a cleanup that you approved runs again without this mode
+- `py.sh` starts Python isolated, so files in your project folder are not loaded as code. A cleanup or uninstall that you approved runs the same way
 
 ### Removed
 

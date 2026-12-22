@@ -1,9 +1,9 @@
 {
-  "description": "Asks the person before a paid, public or destructive action of this plugin runs. Reads only commands that name approval_gate, its folder skill-approvals, --plan or an approval ticket.",
+  "description": "Asks the person before a paid, public or destructive action of this plugin runs. Reads only shell commands that name approval_gate, its folder skill-approvals, --plan or an approval ticket, and the path of each file write, to keep writes out of that folder.",
   "hooks": {
     "PreToolUse": [
       {
-        "matcher": "Bash",
+        "matcher": "Bash|PowerShell",
         "hooks": [
           {
             "type": "command",
@@ -29,6 +29,45 @@
           {
             "type": "command",
             "if": "Bash(*APPROVAL_TICKET=*)",
+            "command": "python3 -I \"${CLAUDE_PLUGIN_ROOT}/scripts/approval_gate.py\" hook; exit 0",
+            "timeout": 10,
+            "onFailure": "continue"
+          },
+          {
+            "type": "command",
+            "if": "PowerShell(*approval_gate*)",
+            "command": "python3 -I \"${CLAUDE_PLUGIN_ROOT}/scripts/approval_gate.py\" hook; exit 0",
+            "timeout": 10,
+            "onFailure": "continue"
+          },
+          {
+            "type": "command",
+            "if": "PowerShell(*skill-approvals*)",
+            "command": "python3 -I \"${CLAUDE_PLUGIN_ROOT}/scripts/approval_gate.py\" hook; exit 0",
+            "timeout": 10,
+            "onFailure": "continue"
+          },
+          {
+            "type": "command",
+            "if": "PowerShell(*--plan*)",
+            "command": "python3 -I \"${CLAUDE_PLUGIN_ROOT}/scripts/approval_gate.py\" hook; exit 0",
+            "timeout": 10,
+            "onFailure": "continue"
+          },
+          {
+            "type": "command",
+            "if": "PowerShell(*APPROVAL_TICKET*)",
+            "command": "python3 -I \"${CLAUDE_PLUGIN_ROOT}/scripts/approval_gate.py\" hook; exit 0",
+            "timeout": 10,
+            "onFailure": "continue"
+          }
+        ]
+      },
+      {
+        "matcher": "Write|Edit|MultiEdit|NotebookEdit",
+        "hooks": [
+          {
+            "type": "command",
             "command": "python3 -I \"${CLAUDE_PLUGIN_ROOT}/scripts/approval_gate.py\" hook; exit 0",
             "timeout": 10,
             "onFailure": "continue"

@@ -157,9 +157,11 @@ Two things here delete files that you may still want: the cleanup of a run and t
 | No script replaces the source video, or without `--run` a file that it did not write | `scripts/shorts_run.py`, `scripts/extract_clips.py`, `remotion/render.mjs` |
 
 - **Installed with `install.sh`:** Claude gives you one command to run in a terminal window of your own. If you do not run it, the files simply stay.
-- **Loaded as a plugin** (this repository is also a valid plugin folder): a hook, `hooks/hooks.json`, makes Claude Code ask you directly. The hook looks only at Bash commands that name the approval script, its folder, `--plan` or an approval ticket.
+- **Loaded as a plugin** (this repository is also a valid plugin folder): a hook, `hooks/hooks.json`, makes Claude Code ask you directly. The hook looks at shell commands that name the approval script, its folder, `--plan` or an approval ticket, and at the path of each file write, to keep writes out of the approval folder. In bypass mode and with `claude -p` it gives no approval, and you use the terminal command.
 
 Plans and approvals are in `~/.local/state/skill-approvals`, in plain text, for up to two days. Limits and the rest of the security model: [SECURITY.md](SECURITY.md).
+
+The approval stops a mistaken agent, not one that is told to get past it. [SECURITY.md](SECURITY.md) says how, and what not to put on your allow list.
 
 ## Tested with
 

@@ -24,17 +24,17 @@ There is an eval for this case in `evals/hostile-transcript`. It has not been ru
 
 `cleanup.py` and `uninstall.sh` make a plan and stop. They delete only after a person approved exactly that plan, once, within 15 minutes. Then they delete only the files on the list. An update with `install.sh` does not ask: it replaces files, and saves copies of those that you changed or that the new version dropped.
 
-- **As a plugin:** the hook in `hooks/hooks.json` makes Claude Code show its own prompt.
-- **With `install.sh`, in bypass mode or with `claude -p`:** the script refuses, and you approve in a terminal window of your own.
+- **As a plugin, in default and auto mode:** the hook in `hooks/hooks.json` makes Claude Code show its own prompt.
+- **With `install.sh`, in bypass mode or with `claude -p`:** the hook is missing or gives no approval, and you approve in a terminal window of your own.
 
-The limits of this gate:
+The approval step stops a mistaken agent. It does not stop an agent that is told to get past it. Every program that runs with your user rights, and so every command an agent may run without asking you, could start the approval hook itself, read the approval key in `~/.local/state/skill-approvals`, or open a terminal of its own and approve there. This matters in bypass mode, in auto mode, and when you have allowed `python3`, `bash`, `script` or reading files in that folder in general. So do not put those on your allow list, read the prompt before you say yes, and use bypass mode only where a paid, public or deleting action could do no harm.
 
-- **It is not a wall against malware.** Any process with your rights can read the key file, call the internals or fake a terminal, and so can an agent that sets out to do it. The gate stops a mistaken or misled agent, not more.
-- **Do not put `python3` or `bash` on your allow list in general.** The hook also refuses commands in which an agent approves its own plan, but that is a check of the text and can be dodged. Claude Code's own prompt for Bash stops the rest.
-- **You must read the prompt.** A yes without reading is still a yes. Look at the part after `Runs:`: it names the script that will run.
+- **What to read in the prompt:** it begins with cost, number of items and `Runs:`, the command that will run. Look there for a script that is not part of this skill. Names and other texts follow in quotes.
+- **No code from your folders:** the skill starts `cleanup.py` and the uninstaller with `python3 -I`, and the approved run has `-I` too. So neither loads Python files from your project, from `PYTHONPATH` or from your own Python packages.
+- **A changed script does not run.** The plan holds the checksum of the script itself, not of the modules beside it.
 - A hook or mod that you installed can answer prompts for you.
 
-The hook fails open: if it cannot run, there is no approval, and the script refuses. Plans are stored as plain text in `~/.local/state/skill-approvals` for up to two days. They hold paths and file names, no transcript.
+The hook looks at shell commands that name the gate, its folder, `--plan` or an approval ticket, and at the path of each file write, to keep writes out of the approval folder. It fails open: if it cannot run, there is no approval, and the script refuses. Plans are stored as plain text in `~/.local/state/skill-approvals` for up to two days. They hold paths and file names, no transcript.
 
 ## What the skill allows itself
 
