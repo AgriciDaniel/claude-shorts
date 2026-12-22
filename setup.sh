@@ -93,7 +93,7 @@ make_environment() { # fills NEW with the newest Python that can, sets PY, or ex
             PY="$(command -v "$name")"
             PY_MINOR="$minor"
             # Some pass that test and still fail here, such as an older one that uv installed.
-            if out="$("$PY" -m venv "$NEW" --clear 2>&1)" && "$NEW/bin/python3" -I -c 'import pip' 2>/dev/null; then
+            if out="$("$PY" -m venv --clear "$NEW" 2>&1)"; then
                 return
             fi
             echo "[Python] Python 3.$minor ($PY) cannot make an environment. Trying another one..."
