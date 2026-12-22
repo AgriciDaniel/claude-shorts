@@ -113,6 +113,8 @@ class Validate(unittest.TestCase):
 
     def test_run_checks_its_own_files(self):
         run, env = make_run(self.tmp, self.out, [segment(1), segment(2), segment(3, 6.0)], platform="tiktok")
+        for number in (1, 2, 3):
+            run.rendered(number).write_bytes(b"x")
         self.clip("short_01_tt.mp4")
         self.clip("short_03_tt.mp4")
         self.clip("short_09_tt.mp4", size="720x1280")  # of another run
@@ -122,6 +124,17 @@ class Validate(unittest.TestCase):
         self.assertIn("the segment lasts 6", found["short_03_tt.mp4"][0])
         self.assertEqual(len(found), 3)
         self.assertIn("short_01_ig.mp4", self.issues("--run", run.dir, "--platform", "instagram", env=env))
+
+    def test_an_older_export_is_not_the_result_of_this_run(self):
+        """After a failed render the export rightly keeps the older file under its name."""
+        run, env = make_run(self.tmp, self.out, [segment(1), segment(2)], platform="tiktok")
+        for number in (1, 2):
+            self.clip(f"short_0{number}_tt.mp4")
+        run.rendered(2).write_bytes(b"x")
+        os.utime(self.out / "short_02_tt.mp4", (1000, 1000))
+        found = self.issues("--run", run.dir, env=env)
+        self.assertIn("not rendered", found["short_01_tt.mp4"][0])
+        self.assertIn("older than the render", found["short_02_tt.mp4"][0])
 
     def test_usage_errors(self):
         for args in ([], ["--output-dir"], ["--run"], ["--wrong"], ["--output-dir", self.out, "--platform", "x"]):

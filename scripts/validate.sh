@@ -16,7 +16,8 @@ help() {
 Usage: bash validate.sh --run RUN_DIR [--platform PLATFORM] [--output-dir DIR]
        bash validate.sh --output-dir DIR [--platform PLATFORM]
 
-  --run DIR         check exactly the files that the export of this run should have made
+  --run DIR         check exactly the files that the export of this run should have made;
+                    a file from before the last render does not count
   --output-dir DIR  check every short_*.mp4 in this folder, but not kept older files
   --platform NAME   youtube, tiktok, instagram or all (default: the run's choice, else all);
                     name it when export.sh got another platform than the run
@@ -58,6 +59,7 @@ done
 if [ -n "$RUN" ]; then
     PATHS=$(bash "$HERE/py.sh" "$HERE/shorts_run.py" show "$(as_path "$RUN")") || exit 1
     SEGMENTS=$(jq -r .snapped <<<"$PATHS")
+    RENDERS=$(jq -r .render <<<"$PATHS")
     [ -n "$OUTPUT_DIR" ] || OUTPUT_DIR=$(jq -r .output_dir <<<"$PATHS")
     [ -f "$SEGMENTS" ] || die 1 "$SEGMENTS is missing. Run snap_boundaries.py for this run first."
     [ -n "$PLATFORM" ] || PLATFORM=$(jq -r '.platform // "all"' "$SEGMENTS")
@@ -123,8 +125,14 @@ while IFS=' ' read -r expected name; do
         stream=codec_type,codec_name,width,height,avg_frame_rate:format=duration,size -of json "$file" 2>/dev/null </dev/null); then
         problem="File is not playable or corrupt"
         info='{}'
-    elif jq -e 'any(.streams[]?; .codec_type == "audio")' <<<"$info" >/dev/null; then
-        volume=$(mean_volume "$file")
+    elif [ -n "$RUN" ] && [ ! -f "$RENDERS/${name%_*}.mp4" ]; then
+        problem="This is an older file: the segment was not rendered in this run. Render it, then run export.sh"
+    elif [ -n "$RUN" ] && [ "$RENDERS/${name%_*}.mp4" -nt "$file" ]; then
+        problem="This file is older than the render of this run. Run export.sh again"
+    else
+        if jq -e 'any(.streams[]?; .codec_type == "audio")' <<<"$info" >/dev/null; then
+            volume=$(mean_volume "$file")
+        fi
     fi
 
     RESULTS="$RESULTS$(jq -c --arg file "$name" --arg platform "$platform" --arg problem "$problem" \
