@@ -153,6 +153,34 @@ def write_json(path, data):
     os.replace(part, path)
 
 
+def save_result(path, script, data):
+    """Write a result with the name of its script first, so that claim_output knows it again."""
+    write_json(path, {"made_by": script, **{key: value for key, value in data.items() if key != "made_by"}})
+
+
+def claim_output(path, script, inputs=()):
+    """The file that --output names, or a refusal when it is an input or a file that this script did not write.
+
+    Call it before anything is written. Files of a run folder do not need it.
+    """
+    path = Path(path).expanduser()
+    for used in inputs:
+        if same_file(path, used):
+            raise RunError(f"--output is {used}, which this script reads. Name another file")
+    first_line = b'{\n  "made_by": ' + json.dumps(script).encode()
+    for taken in (path, path.with_name(path.name + ".part")):
+        if not os.path.lexists(taken):
+            continue
+        ours = False
+        if taken.is_file():
+            with taken.open("rb") as handle:
+                ours = handle.read(len(first_line)) == first_line
+        if not ours:
+            raise RunError(f"{taken} is there already and was not written by this script, so it was left alone. "
+                           "Name another file with --output, or move that one away")
+    return path
+
+
 def utf8_output():
     """Print any language, also on a system whose terminal is not UTF-8."""
     for stream in (sys.stdout, sys.stderr):

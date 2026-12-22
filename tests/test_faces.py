@@ -156,7 +156,7 @@ class CommandLine(unittest.TestCase):
         done = self.cli("--run", run.dir)
         self.assertEqual(done.returncode, 0, done.stderr)
         found = json.loads(run.path("content_type").read_text("utf-8"))
-        self.assertEqual(found, json.loads(done.stdout))
+        self.assertEqual(found, {"made_by": "detect_content.py", **json.loads(done.stdout)})
         self.assertEqual(found["content_type"], "talking-head", found)
         old = self.cli(video, "--output", self.tmp / "new folder/type.json")
         self.assertEqual(old.returncode, 0, old.stderr)

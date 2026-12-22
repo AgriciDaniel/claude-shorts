@@ -38,7 +38,7 @@ The hook fails open: if it cannot run, there is no approval, and the script refu
 
 ## What the skill allows itself
 
-`allowed-tools` in `SKILL.md` lets Claude use some tools without asking while the skill runs: Read, the question tool, agents, the two JSON files that it writes into the run folder, and the scripts of this skill, each by its full path. It is not a sandbox: other commands still go through your own permission settings. `approval_gate.py` is not on the list. `cleanup.py` is, because without approval it only makes a plan.
+`allowed-tools` in `SKILL.md` lets Claude use some tools without asking while the skill runs: Read, the question tool, agents, the two JSON files that it writes into the run folder, and the scripts of this skill, each by its full path. The scripts that write are covered only in the form with `--run`, where they write into the run folder, and exports go to your output folder without replacing anything. A misled session could still use what is allowed: start a long transcription, name another speech model from Hugging Face with `--model`, or make exports in a folder of its choice. It is not a sandbox: other commands still go through your own permission settings. `approval_gate.py` is not on the list. `cleanup.py` is, because without approval it only makes a plan.
 
 ## Your files
 

@@ -14,7 +14,6 @@ Exit codes: 0 done, 1 failed or refused (JSON with "error" on stderr), 2 usage.
 """
 import argparse
 import json
-import os
 import re
 import sys
 from pathlib import Path
@@ -149,9 +148,8 @@ def main():
             source, corrections, output = (run.path(n) for n in ("transcript", "corrections", "transcript_cleaned"))
             corrections = corrections if corrections.exists() else None
         else:
-            source, corrections, output = args.transcript, args.corrections, Path(args.output).expanduser()
-            if output.exists() and os.path.samefile(source, output):
-                raise RunError("--output is the transcript itself. Name another file, so the word numbers stay right")
+            source, corrections = args.transcript, args.corrections
+            output = shorts_run.claim_output(args.output, "clean_captions.py", filter(None, (source, corrections)))
         data = read_json(source, "transcript")
         if run:
             check_source(data, run)
@@ -176,7 +174,7 @@ def main():
 
         new = clean(texts, listed | fillers, replace, language)
         output.parent.mkdir(parents=True, exist_ok=True)
-        shorts_run.write_json(output, {
+        shorts_run.save_result(output, "clean_captions.py", {
             **data, "captions": [{**c, "text": t} for c, t in zip(captions, new) if t is not None]})
 
         changed = [{"index": i, "old": old.strip(), "new": None if t is None else t.strip()}

@@ -113,9 +113,12 @@ class Commands(unittest.TestCase):
         for rule in (r for r in rules if r.startswith("Bash(")):
             with self.subTest(rule=rule):
                 before_star = rule[5:].split("*")[0]
-                self.assertRegex(before_star, r'"\$\{CLAUDE_SKILL_DIR\}/[\w/.-]+"[ )]$', "the path must be whole before the star")
+                self.assertRegex(before_star, r'"\$\{CLAUDE_SKILL_DIR\}/[\w/.-]+"( --run | new --input |[ )])$', "the path must be whole before the star")
                 self.assertFalse(before_star.rstrip(") ").endswith('py.sh"'), "py.sh with a star runs any Python file")
                 self.assertNotIn("approval_gate", rule)
+                if not re.search(r"preflight\.sh|detect_gpu\.sh", rule):
+                    # Without --run these scripts take any path for their output.
+                    self.assertRegex(rule, r'" (--run|new --input) \*\)$')
 
     def test_the_video_is_named_in_two_commands_only(self):
         self.assertEqual([program(b) for b in BLOCKS if "VIDEO" in b], ["scripts/preflight.sh", "scripts/shorts_run.py"])

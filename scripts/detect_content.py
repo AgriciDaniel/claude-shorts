@@ -124,12 +124,13 @@ def main():
             run = shorts_run.Run(args.run)
             video, output = run.check_input(), run.path("content_type")
         else:
-            video, output = Path(args.input), Path(args.output)
+            video = Path(args.input)
+            output = shorts_run.claim_output(args.output, "detect_content.py", [video])
             if not video.is_file():
                 raise DetectorError(f"Input file not found: {args.input}")
         found = detect(video, args.frames)
         output.parent.mkdir(parents=True, exist_ok=True)
-        shorts_run.write_json(output, found)
+        shorts_run.save_result(output, "detect_content.py", found)
     except (DetectorError, shorts_run.RunError) as exc:
         shorts_run.fail(exc)
     except ImportError as exc:

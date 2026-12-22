@@ -150,6 +150,13 @@ def text_form(data):
     return "\n".join(lines) + "\n"
 
 
+def is_text_form(path):
+    if not path.is_file():
+        return False
+    with path.open("rb") as handle:
+        return handle.read(len(TEXT_MARK)) == TEXT_MARK.encode()
+
+
 def check_transcript(data, duration, name):
     """Refuse a transcript that later steps cannot use or that is longer than the video."""
     def timed(items, start, end, text):
@@ -222,7 +229,8 @@ def main():
             video, source = run.check_input(), run.data["input"]
             output, text_output = run.path("transcript"), run.path("transcript_text")
         else:
-            video, output = Path(args.input).expanduser(), Path(args.output).expanduser()
+            video = Path(args.input).expanduser()
+            output = shorts_run.claim_output(args.output, "transcribe.py", [video])
             if output.suffix.lower() == ".txt":
                 parser.error("--output is a JSON file. The text form is written beside it")
             text_output = output.with_suffix(".txt")
@@ -259,13 +267,14 @@ def main():
             }
 
         output.parent.mkdir(parents=True, exist_ok=True)
-        shorts_run.write_json(output, data)
+        shorts_run.save_result(output, "transcribe.py", data)
         # Without a run folder, a text file with this name may be the person's own.
-        if text_output.exists() and not text_output.read_bytes().startswith(TEXT_MARK.encode()):
-            note(f"{text_output} is not a file of this script, so it was left alone and the text form was not written")
+        part = text_output.with_name(text_output.name + ".part")
+        foreign = [p for p in (text_output, part) if os.path.lexists(p) and not is_text_form(p)]
+        if foreign:
+            note(f"{foreign[0]} is not a file of this script, so it was left alone and the text form was not written")
             text_output = None
         else:
-            part = text_output.with_name(text_output.name + ".part")
             part.write_text(text_form(data), encoding="utf-8")
             os.replace(part, text_output)
         elapsed = time.time() - started

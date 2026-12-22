@@ -76,7 +76,7 @@ class CommandLine(unittest.TestCase):
         made = json.loads(self.out.read_text("utf-8"))
         self.assertEqual("".join(c["text"] for c in made["captions"]), " Three habits, saved my shop. It is good now.")
         self.assertEqual([c["startMs"] for c in made["captions"]], [100, 200, 400, 500, 700, 800, 900, 1000, 1100])
-        self.assertEqual({**made, "captions": 0}, {**self.data, "captions": 0})
+        self.assertEqual({**made, "captions": 0}, {"made_by": "clean_captions.py", **self.data, "captions": 0})
         said = json.loads(done.stdout)
         self.assertEqual((said["removed_as_listed"], said["removed_fillers"], said["replaced"]), (1, 2, 1))
         self.assertIn({"index": 1, "old": "free", "new": "Three"}, said["changed"])

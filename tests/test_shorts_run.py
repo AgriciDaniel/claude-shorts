@@ -121,5 +121,46 @@ class Launcher(unittest.TestCase):
         self.assertIn("setup.sh", done.stderr)
 
 
+class OtherOutputs(unittest.TestCase):
+    """Without a run folder, --output is a name that the person types."""
+
+    def test_only_own_files_are_replaced(self):
+        with tempfile.TemporaryDirectory() as folder:
+            tmp = Path(folder).resolve()
+            source, out = tmp / "in.json", tmp / "out.json"
+            source.write_text("{}")
+            self.assertEqual(shorts_run.claim_output(out, "a.py", [source]), out)
+            shorts_run.save_result(out, "a.py", {"made_by": "somebody", "x": "\u4eca"})
+            self.assertEqual(json.loads(out.read_text("utf-8")), {"made_by": "a.py", "x": "\u4eca"})
+            shorts_run.claim_output(out, "a.py", [source])
+            for name, script, inputs in ((out, "b.py", []), (out, "a.py", [out]), (source, "a.py", []), (tmp, "a.py", [])):
+                with self.subTest(name=name, script=script), self.assertRaises(shorts_run.RunError):
+                    shorts_run.claim_output(name, script, inputs)
+            (tmp / "new.json.part").write_text("mine")
+            with self.assertRaises(shorts_run.RunError):
+                shorts_run.claim_output(tmp / "new.json", "a.py")
+
+    def test_every_script_asks_before_it_works(self):
+        """An own file under --output stays, whatever else is wrong with the command."""
+        with tempfile.TemporaryDirectory() as folder:
+            tmp = Path(folder).resolve()
+            clip, mine = tmp / "clip_01.mp4", tmp / "settings.json"
+            clip.write_bytes(b"x")
+            text = '{"captions": [{"text": " a", "startMs": 0, "endMs": 9}], "segments": []}'
+            (tmp / "t.json").write_text(text)
+            mine.write_text('{"important": "settings"}')
+            for script, args in {
+                "transcribe.py": [clip], "detect_content.py": [clip], "clean_captions.py": ["--transcript", tmp / "t.json"],
+                "snap_boundaries.py": ["--segments", tmp / "t.json", "--transcript", tmp / "t.json", "--input-video", clip],
+                "compute_reframe.py": ["--clips-dir", tmp, "--content-type", "screen"],
+            }.items():
+                with self.subTest(script=script):
+                    done = subprocess.run([sys.executable, "-I", str(ROOT / "scripts" / script), *map(str, args), "--output", str(mine)],
+                                          capture_output=True, text=True, timeout=60)
+                    self.assertEqual(done.returncode, 1)
+                    self.assertIn("was not written by this script", done.stderr)
+                    self.assertEqual(mine.read_text(), '{"important": "settings"}')
+
+
 if __name__ == "__main__":
     unittest.main()

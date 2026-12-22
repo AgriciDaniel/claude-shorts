@@ -375,13 +375,14 @@ def main():
             run.check_input()
             clips, output_path = clips_of_run(run), run.path("reframe")
         else:
-            clips, output_path = clips_of_folder(args.clips_dir), Path(args.output)
+            clips = clips_of_folder(args.clips_dir)
+            output_path = shorts_run.claim_output(args.output, "compute_reframe.py", clips)
         finder = None if args.content_type == "screen" else FaceFinder()
         results = {clip.name: reframe_clip(clip, args.content_type, args.zoom, not args.no_cursor_track, finder)
                    for clip in clips}
         elapsed = round(time.time() - start, 2)
         output_path.parent.mkdir(parents=True, exist_ok=True)
-        shorts_run.write_json(output_path, {
+        shorts_run.save_result(output_path, "compute_reframe.py", {
             "content_type": args.content_type,
             "clip_count": len(results),
             "computation_time_sec": elapsed,

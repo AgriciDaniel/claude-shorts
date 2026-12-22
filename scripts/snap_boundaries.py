@@ -189,8 +189,9 @@ def main():
             video = run.check_input()
             segments_file, transcript, output = (run.path(n) for n in ("approved", "transcript", "snapped"))
         else:
-            segments_file, transcript, output = args.segments, args.transcript, Path(args.output).expanduser()
+            segments_file, transcript = args.segments, args.transcript
             video = Path(args.input_video).expanduser().resolve()
+            output = shorts_run.claim_output(args.output, "snap_boundaries.py", [segments_file, transcript, video])
         duration = probe_video(video)["duration"]
         data = read_json(segments_file, "segments file")
         warnings = checked(data, duration, complete=bool(args.run))
@@ -224,7 +225,7 @@ def main():
         # Snapping can push a segment over a minute or into its neighbour.
         warnings += [w for w in check(data, None, complete=False)[1] if w not in warnings]
         output.parent.mkdir(parents=True, exist_ok=True)
-        shorts_run.write_json(output, data)
+        shorts_run.save_result(output, "snap_boundaries.py", data)
         print(json.dumps({
             "action": "snap_boundaries",
             "output": str(output),
