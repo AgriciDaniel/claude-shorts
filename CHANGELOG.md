@@ -4,6 +4,7 @@
 
 - Fixed: new installs stopped at content detection with `module 'mediapipe' has no attribute 'solutions'`. Setup now installs a mediapipe version that still has the face detection we use, and repairs an environment that already has a newer one. That version needs Python 3.10, 3.11 or 3.12, and setup now says so before it downloads anything. Reported by @blazardsky (#12)
 - Fixed: transcription stopped on Python 3.12 with `open() got an unexpected keyword argument 'metadata_errors'`. Setup now keeps PyAV below version 19, and repairs an environment that already has it. Reported by @blazardsky (#12)
+- Fixed: the final check rejected good exports with `Resolution is 1080,x1920,, expected 1080x1920` when the video stream carried extra data such as a color profile or a rotation tag. Reported by @blazardsky (#12)
 
 ## v1.1.0
 
