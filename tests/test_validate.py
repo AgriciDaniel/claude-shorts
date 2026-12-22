@@ -136,6 +136,16 @@ class Validate(unittest.TestCase):
         self.assertIn("not rendered", found["short_01_tt.mp4"][0])
         self.assertIn("older than the render", found["short_02_tt.mp4"][0])
 
+    def test_a_damaged_picture_fails(self):
+        clip = self.clip("short_01_yt.mp4", extra=("-bf", "0"))
+        packets = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "packet=pos,size", "-of",
+                                  "csv=p=0", str(clip)], capture_output=True, text=True, timeout=60).stdout.split()
+        with clip.open("r+b") as handle:
+            for size, position in (map(int, p.split(",")[:2]) for p in packets[2:]):
+                handle.seek(position)
+                handle.write(bytes(size))
+        self.assertIn("picture cannot be played", self.issues()["short_01_yt.mp4"][0])
+
     def test_usage_errors(self):
         for args in ([], ["--output-dir"], ["--run"], ["--wrong"], ["--output-dir", self.out, "--platform", "x"]):
             done = script("validate.sh", *args)

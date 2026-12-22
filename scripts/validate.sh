@@ -102,6 +102,15 @@ mean_volume() {
     printf '%s\n' "$text" | sed -n 's/.*mean_volume: \(.*\) dB.*/\1/p' | tail -n 1
 }
 
+# Decodes every picture. Prints the first error, or nothing when the whole picture plays.
+picture_error() {
+    local text code=0
+    text=$(ffmpeg -hide_banner -nostdin -v error -xerror -i "$1" -map 0:V:0 -f null - 2>&1 </dev/null) || code=$?
+    [ "$code" -eq 0 ] && [ -z "$text" ] && return 0
+    text=$(printf '%s\n' "$text" | head -n 1 | cut -c 1-200)
+    printf '%s' "${text:-ffmpeg stopped with code $code}"
+}
+
 RESULTS=""
 while IFS=' ' read -r expected name; do
     file="$OUTPUT_DIR/$name"
@@ -118,7 +127,7 @@ while IFS=' ' read -r expected name; do
         *) platform=unknown; limit=null ;;
     esac
 
-    problem="" info='{}' volume=""
+    problem="" info='{}' volume="" broken=""
     if [ ! -f "$file" ]; then
         problem="File is missing. Run export.sh for this run"
     elif ! info=$(ffprobe -v error -show_entries \
@@ -133,10 +142,11 @@ while IFS=' ' read -r expected name; do
         if jq -e 'any(.streams[]?; .codec_type == "audio")' <<<"$info" >/dev/null; then
             volume=$(mean_volume "$file")
         fi
+        broken=$(picture_error "$file")
     fi
 
     RESULTS="$RESULTS$(jq -c --arg file "$name" --arg platform "$platform" --arg problem "$problem" \
-        --arg volume "$volume" --argjson limit "$limit" --argjson expected "$expected" '
+        --arg volume "$volume" --arg broken "$broken" --argjson limit "$limit" --argjson expected "$expected" '
         def number: try tonumber catch null;
         ([.streams[]? | select(.codec_type == "video")][0] // {}) as $video
         | any(.streams[]?; .codec_type == "audio") as $sound
@@ -150,6 +160,7 @@ while IFS=' ' read -r expected name; do
         | [if $problem != "" then $problem else
             (if $video.width != 1080 or $video.height != 1920 then
                 "Resolution is \($video.width // 0)x\($video.height // 0), expected 1080x1920" else empty end),
+            (if $broken != "" then "The picture cannot be played to its end: \($broken)" else empty end),
             (if $sound | not then "No audio track found" else empty end),
             (if $db != null and $db <= -60 then "Audio appears silent (mean volume: \($volume) dB)" else empty end),
             (if $seconds == null then "Duration cannot be read"
