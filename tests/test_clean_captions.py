@@ -116,6 +116,18 @@ class CommandLine(unittest.TestCase):
         self.assertEqual(done.returncode, 1)
         self.assertIn("/b.mp4", done.stderr)
 
+    def test_other_scripts_survive_an_old_console_encoding(self):
+        data = {"language": "ja", "captions": [{"text": "\u4eca\u65e5\u306f", "startMs": 0, "endMs": 500}]}
+        source, corrections, out = (self.tmp / n for n in ("ja.json", "ja-corrections.json", "ja-out.json"))
+        source.write_text(json.dumps(data), encoding="utf-8")
+        corrections.write_text(json.dumps({"replace": {"0": "\u660e\u65e5\u306f"}}), encoding="utf-8")
+        # Without -I, because isolated Python ignores the variable.
+        done = subprocess.run([sys.executable, str(ROOT / "scripts/clean_captions.py"), "--transcript", str(source), "--corrections", str(corrections),
+                               "--output", str(out)], capture_output=True, timeout=30,
+                              env={**os.environ, "PYTHONIOENCODING": "cp1252"})
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(json.loads(done.stdout.decode("utf-8"))["changed"][0]["new"], "\u660e\u65e5\u306f")
+
 
 if __name__ == "__main__":
     unittest.main()
