@@ -35,7 +35,7 @@ Claude Code guides you through a 10-step interactive pipeline:
 ## Prerequisites
 
 - **FFmpeg** (system package)
-- **Python 3.10+**
+- **Python 3.10, 3.11 or 3.12** (3.13 and newer do not work yet)
 - **Node.js 18+**
 - **Claude Code** (CLI)
 - **NVIDIA GPU** recommended (for CUDA transcription + NVENC encoding)

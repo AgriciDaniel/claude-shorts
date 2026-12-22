@@ -10,6 +10,28 @@ echo ""
 
 # --- Python Virtual Environment ---
 
+# mediapipe 0.10.30 removed mp.solutions, which our scripts call.
+# Keep this the same as in requirements.txt.
+MEDIAPIPE="mediapipe>=0.10.0,<0.10.30"
+
+# Those mediapipe releases have no build for Python 3.13 and newer.
+require_supported_python() {
+    if "$VENV/bin/python3" -c "import sys; sys.exit(sys.version_info >= (3, 13))"; then
+        return
+    fi
+    echo "[Python] ERROR: $VENV uses Python $("$VENV/bin/python3" -c "import sys; print('%d.%d' % sys.version_info[:2])")."
+    echo "         Face detection needs Python 3.10, 3.11 or 3.12."
+    if [ "$VENV" = "$HOME/.video-skill" ]; then
+        echo "         claude-video shares this environment. Recreate it with one of those"
+        echo "         versions and run the setup of both skills again."
+    else
+        echo "         Install one of those versions, for example 3.12, then run:"
+        echo "           python3.12 -m venv --clear \"$VENV\""
+        echo "           bash setup.sh"
+    fi
+    exit 1
+}
+
 # Check if shared venv exists (from claude-video)
 VENV=""
 if [ -d "$HOME/.video-skill" ]; then
@@ -24,10 +46,12 @@ if [ -d "$HOME/.video-skill" ]; then
         "$VENV/bin/pip" install --quiet faster-whisper
     fi
 
-    # Check mediapipe
-    if ! "$VENV/bin/python3" -c "import mediapipe" 2>/dev/null; then
+    # Check mediapipe. opencv-python goes in the same command so that pip picks
+    # a version that works with the older numpy this mediapipe needs.
+    if ! "$VENV/bin/python3" -c "from mediapipe import solutions" 2>/dev/null; then
+        require_supported_python
         echo "[Python] Installing mediapipe..."
-        "$VENV/bin/pip" install --quiet mediapipe
+        "$VENV/bin/pip" install --quiet "$MEDIAPIPE" opencv-python
     fi
 
     # Check opencv
@@ -44,6 +68,8 @@ else
         python3 -m venv "$VENV"
     fi
 
+    require_supported_python
+
     echo "[Python] Installing dependencies..."
     "$VENV/bin/pip" install --quiet --upgrade pip
 
@@ -59,7 +85,7 @@ else
     fi
 
     echo "[Python] Installing faster-whisper, mediapipe, numpy, opencv-python..."
-    "$VENV/bin/pip" install --quiet faster-whisper mediapipe numpy opencv-python
+    "$VENV/bin/pip" install --quiet faster-whisper "$MEDIAPIPE" numpy opencv-python
 fi
 
 echo "[Python] Venv ready: $VENV"
