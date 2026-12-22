@@ -1,0 +1,6 @@
+# NVIDIA libraries for transcription on the graphics card (Linux, x86_64).
+# How to make requirements-gpu.lock again: see requirements.txt.
+
+# ctranslate2, which faster-whisper runs on, is built for CUDA 12 and cuDNN 9.
+nvidia-cublas-cu12
+nvidia-cudnn-cu12==9.*

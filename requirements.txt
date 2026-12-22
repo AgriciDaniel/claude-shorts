@@ -1,5 +1,17 @@
+# What the Python scripts need, on Python 3.10 to 3.14. setup.sh installs the exact
+# versions from requirements.lock (and requirements-gpu.lock with an NVIDIA card).
+# Make both lock files again after a change here:
+#   for f in requirements requirements-gpu; do uv pip compile $f.txt --universal --python-version 3.10 \
+#     --fork-strategy requires-python --only-binary :all: --generate-hashes --no-annotate --upgrade \
+#     --custom-compile-command "see requirements.txt" -o $f.lock; done
+
+# 1.2.1 is the first release that works with current PyAV; 2 may change the transcript format.
+faster-whisper>=1.2.1,<2
+# PyAV 19 removed an option that faster-whisper 1.2.1 uses to read audio.
 av<19
-faster-whisper>=1.0.0
-mediapipe>=0.10.0,<0.10.30
-numpy>=1.24.0
-opencv-python>=4.8.0
+numpy
+# Headless: needs no display libraries. 5 is a new major with changed Python bindings.
+opencv-python-headless>=4.8,<5
+# Comes with faster-whisper. 1.23 is the last one with builds for Intel Macs, and it stops at Python 3.13.
+onnxruntime<1.24 ; sys_platform == "darwin" and platform_machine == "x86_64"
+onnxruntime>=1.24 ; python_version >= "3.11" and (sys_platform != "darwin" or platform_machine != "x86_64")
