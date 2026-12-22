@@ -11,12 +11,13 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 # The real programs setup.sh and uninstall.sh may call. Whatever else they call is missing in the sandbox.
-TOOLS = ("bash", "env", "dirname", "seq", "sed", "mktemp", "mkdir", "rm", "cp", "ls", "find", "head", "sort", "awk", "tr", "cat")
+TOOLS = ("bash", "env", "dirname", "seq", "sed", "mktemp", "mkdir", "rm", "cp", "ls", "find", "head", "sort", "awk", "tr", "cat", "tail")
 WORKING = {name: "" for name in ("faster_whisper", "av", "numpy", "cv2", "pip")}
 
 PYTHON = r'''
 [ "$1" = -I ] && shift
 if [ "$1" = -m ] && [ "$2" = venv ]; then
+    if [ -e "$0.broken" ]; then mkdir -p "$3/bin"; echo "No module named 'encodings'" >&2; exit 1; fi
     mkdir -p "$3/bin"; cp "$0" "$3/bin/python3"; echo made > "$3/pyvenv.cfg"
     echo "#!$3/bin/python3" > "$3/bin/pip"; exit 0
 fi

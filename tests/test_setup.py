@@ -111,6 +111,21 @@ class Setup(unittest.TestCase):
         self.assertIn("Using Python 3.12", done.stdout)
         self.assertEqual(len(list(box.home.glob(".shorts-skill.old-*"))), 1)
 
+    def test_a_python_that_cannot_make_an_environment_is_skipped(self):
+        box = self.sandbox(pythons=("3.13", "3.12"))
+        (box.bin / "python3.13.broken").touch()
+        done = box.setup()
+        self.assertEqual(done.returncode, 0, done.text)
+        self.assertIn("Using Python 3.12", done.stdout)
+
+        box = self.sandbox(pythons=("3.13",))
+        (box.bin / "python3.13.broken").touch()
+        done = box.setup()
+        self.assertEqual(done.returncode, 1)
+        self.assertIn("encodings", done.stderr)
+        self.assertIn("Install another one", done.stderr)
+        self.assertEqual([p.name for p in box.home.iterdir()], [], "nothing half made may stay")
+
     def test_foreign_folder_in_shorts_venv_is_refused(self):
         box = self.sandbox()
         mine = box.home / "my env"

@@ -78,8 +78,8 @@ in_range() {
     [ -n "$1" ] && [ "$1" -ge 10 ] && [ "$1" -le "$LAST" ]
 }
 
-find_python() { # sets PY to the newest usable Python, or explains what is wrong
-    local name minor found="" no_venv=""
+make_environment() { # fills NEW with the newest Python that can, sets PY, or explains what is wrong
+    local name minor found="" no_venv="" broken="" out=""
     PY=""
     for name in $(seq "$LAST" -1 10 | sed 's/^/python3./') python3; do
         command -v "$name" &>/dev/null || continue
@@ -92,10 +92,22 @@ find_python() { # sets PY to the newest usable Python, or explains what is wrong
         if "$name" -I -c 'import ensurepip, venv' 2>/dev/null; then
             PY="$(command -v "$name")"
             PY_MINOR="$minor"
-            return
+            # Some pass that test and still fail here, such as an older one that uv installed.
+            if out="$("$PY" -m venv "$NEW" --clear 2>&1)" && "$NEW/bin/python3" -I -c 'import pip' 2>/dev/null; then
+                return
+            fi
+            echo "[Python] Python 3.$minor ($PY) cannot make an environment. Trying another one..."
+            broken="$PY"
+            continue
         fi
         no_venv="${no_venv:-3.$minor}"
     done
+    if [ -n "$broken" ]; then
+        printf '%s\n' "$out" | tail -n 5 >&2
+        stop "No Python here could make an environment. The last one tried was $broken, see above." \
+            "Install another one beside it: $(install_line "python3 python3-venv" "python3.$LAST" "python@3.$LAST")" \
+            "Then run: bash \"$HERE/setup.sh\""
+    fi
     if [ -n "$no_venv" ]; then
         stop "Python $no_venv is here, but cannot make environments." \
             "Run: $(install_line "python$no_venv-venv" "python$no_venv" "python@$no_venv")" \
@@ -166,12 +178,11 @@ if [ -f "$VENV/$MARK" ] && in_range "$(minor_of "$VENV/bin/python3")" &&
     install_packages "$VENV" || stop "The Python packages were not installed, see above." \
         "Check the internet connection and the free space, then run: bash \"$HERE/setup.sh\""
 else
-    find_python
-    echo "[Python] Using Python 3.$PY_MINOR ($PY)"
     mkdir -p "$(dirname "$VENV")"
     # Built beside the old one, which goes on working until the new one is ready.
     NEW="$(mktemp -d "$VENV.new-XXXXXX")"
-    "$PY" -m venv "$NEW" || stop "Python could not make an environment, see above."
+    make_environment
+    echo "[Python] Using Python 3.$PY_MINOR ($PY)"
     echo "[Python] Installing the packages (about 180 MB to download)..."
     install_packages "$NEW" || stop "The Python packages were not installed, see above. $([ "$IS_NEW" = true ] || echo "Your old environment was not changed.")" \
         "Check the internet connection and the free space, then run: bash \"$HERE/setup.sh\""
