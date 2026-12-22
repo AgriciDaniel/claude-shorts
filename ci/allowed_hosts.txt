@@ -1,0 +1,51 @@
+# Hosts that a pull request may name. One per line, exact names, no wildcards.
+# ci/check_changes.py fails for any other new host. Only a maintainer adds one, on main, after looking at it.
+
+# Our own pages
+agricidaniel.com
+github.com
+www.skool.com
+www.youtube.com
+
+# Packages and models that setup installs
+huggingface.co
+media.githubusercontent.com
+nodejs.org
+pypi.org
+raw.githubusercontent.com
+registry.npmjs.org
+rpmfusion.org
+
+# Documentation of the tools
+code.claude.com
+docs.anthropic.com
+docs.github.com
+ffmpeg.org
+jqlang.github.io
+learn.microsoft.com
+numpy.org
+opencv.org
+opennmt.net
+react.dev
+remotion.dev
+www.remotion.dev
+zod.dev
+
+# Platform rules
+creators.instagram.com
+developers.facebook.com
+developers.tiktok.com
+support.google.com
+www.facebook.com
+www.tiktok.com
+
+# Licenses and code of conduct
+fonts.google.com
+openfontlicense.org
+www.contributor-covenant.org
+
+# This computer, and names that never lead anywhere
+127.0.0.1
+localhost
+example.com
+example.org

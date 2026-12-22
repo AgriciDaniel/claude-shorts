@@ -1,0 +1,195 @@
+name: CI
+
+# No model runs here and no job has a secret. Pull requests get a read-only token.
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  PYTHONDONTWRITEBYTECODE: "1"
+
+jobs:
+  tests:
+    name: Tests (${{ matrix.os }}, Python ${{ matrix.python }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+        # 3.15 waits for onnxruntime, see docs/facts.json.
+        python: ["3.10", "3.12", "3.14"]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0 # test_install.py updates from older versions of this repo
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ matrix.python }}
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+
+      - name: Install ffmpeg and jq
+        run: |
+          if [ "$RUNNER_OS" = macOS ]; then
+            brew install ffmpeg jq
+          else
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends ffmpeg jq
+          fi
+
+      - name: Install the Python packages
+        run: |
+          python -m pip install --disable-pip-version-check --only-binary :all: --require-hashes -r requirements.lock
+          python -m pip install --disable-pip-version-check --only-binary :all: --require-hashes -r ci/requirements-test.txt
+
+      - name: Install Remotion and its Chrome
+        working-directory: remotion
+        run: |
+          npm ci --no-audit --no-fund
+          npx --no-install remotion browser ensure
+
+      - name: Unit tests, four files at a time
+        working-directory: tests
+        run: |
+          # A test skips when a program is missing, so be sure that they are here.
+          for tool in ffmpeg ffprobe jq node; do command -v "$tool"; done
+          python -c 'import cv2, faster_whisper'
+          # The approval gate has its own step below: it needs pytest.
+          printf '%s\n' test_*.py | grep -v '^test_approval_gate\.py$' | xargs -P 4 -I {} bash -c '
+            code=0
+            out="$(python -m unittest -v "$1" 2>&1)" || code=$?
+            printf "=== %s\n%s\n" "$1" "$out"
+            exit "$code"' _ {}
+
+      - name: Approval gate tests
+        env:
+          APPROVAL_GATE: ${{ github.workspace }}/scripts/approval_gate.py
+          APPROVAL_HOOKS: ${{ github.workspace }}/hooks/hooks.json
+        run: python -m pytest -q -p no:cacheprovider tests/test_approval_gate.py
+
+  windows:
+    # On Windows the skill runs in WSL, which is Linux. This job only keeps the
+    # Python parts that need no bash and no run folder working there. The files are
+    # named one by one, so that a new Unix test does not fail here by surprise.
+    # Inside them, tests that need a run folder skip themselves, and so do those that
+    # need ffmpeg when it is not there.
+    name: Python parts on Windows
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - name: Keep line endings as they are
+        run: git config --global core.autocrlf false
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+
+      - name: Tests without bash
+        working-directory: tests
+        run: python -m unittest -v test_clean_captions test_segments test_snap test_transcribe test_ci_scripts
+
+  static:
+    name: Repo rules, shell, Python and TypeScript
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.10" # the oldest one we support, so newer syntax fails
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+
+      - name: Hidden characters, dashes, versions, gate, model, facts
+        run: python -I ci/check_repo.py
+
+      - name: Shell scripts
+        if: always()
+        run: |
+          git ls-files -z '*.sh' | xargs -0 -n 1 bash -n
+          git ls-files -z '*.sh' | xargs -0 shellcheck --severity=error
+
+      - name: Python files compile
+        if: always()
+        run: git ls-files -z '*.py' | xargs -0 python -m py_compile
+
+      - name: TypeScript types
+        if: always()
+        working-directory: remotion
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          npx --no-install tsc --noEmit
+
+  plugin:
+    name: Plugin manifest
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+
+      - name: Validate with Claude Code
+        # npm 12 does not start install scripts, so the one of this package is started by hand.
+        run: |
+          npm install --prefix "$RUNNER_TEMP/cli" --ignore-scripts --no-audit --no-fund @anthropic-ai/claude-code@2.1.355
+          node "$RUNNER_TEMP/cli/node_modules/@anthropic-ai/claude-code/install.cjs"
+          "$RUNNER_TEMP/cli/node_modules/.bin/claude" plugin validate --strict .
+
+  review-list:
+    # The base branch is checked out, and the pull request is read as git data, so
+    # none of its code runs. GitHub takes this workflow file from the pull request,
+    # though: a pull request that edits .github/ can change this job. Read that first.
+    name: What to look at by hand
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Compare with the base branch
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          if [ ! -f ci/check_changes.py ]; then
+            echo "The base branch has no ci/check_changes.py yet, so there is no list." | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          git fetch --quiet --no-tags origin "$HEAD_SHA"
+          code=0
+          python3 -I ci/check_changes.py --base "$BASE_SHA" --head "$HEAD_SHA" > "$RUNNER_TEMP/list.md" || code=$?
+          cat "$RUNNER_TEMP/list.md"
+          cat "$RUNNER_TEMP/list.md" >> "$GITHUB_STEP_SUMMARY"
+          exit "$code"

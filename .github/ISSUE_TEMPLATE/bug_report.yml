@@ -4,12 +4,14 @@ labels: ["bug"]
 body:
   - type: markdown
     attributes:
-      value: Thanks for reporting a bug! Please fill out the details below.
+      value: |
+        Thanks for reporting a bug! This issue will be public. Please do not paste private transcripts, and replace private file names and paths.
+        For a security problem, follow [SECURITY.md](https://github.com/AgriciDaniel/claude-shorts/blob/main/SECURITY.md) and do not open an issue.
   - type: textarea
     id: description
     attributes:
       label: What happened?
-      description: Describe the bug clearly
+      description: What you saw, and at which step of the pipeline
     validations:
       required: true
   - type: textarea
@@ -23,7 +25,7 @@ body:
     id: reproduce
     attributes:
       label: Steps to reproduce
-      description: How can we reproduce this?
+      description: What you typed or asked for, in order
       placeholder: |
         1. ...
         2. ...
@@ -31,14 +33,35 @@ body:
     validations:
       required: true
   - type: input
+    id: version
+    attributes:
+      label: claude-shorts version
+      description: The version in `.claude-plugin/plugin.json`, or the output of `git log -1 --oneline` in your clone
+    validations:
+      required: true
+  - type: input
     id: environment
     attributes:
       label: Environment
-      description: OS, runtime version, or any relevant environment details
-      placeholder: "e.g., macOS 14, Python 3.12, Node 20"
+      description: System, Python, Node.js, FFmpeg, Claude Code and graphics card. The skill needs Python 3.10 to 3.14 and Node.js 22 or newer. On Windows it runs in WSL.
+      placeholder: "e.g. macOS 26, Python 3.14, Node 24, FFmpeg 8, Claude Code 2.1.355, no NVIDIA card"
+    validations:
+      required: true
+  - type: textarea
+    id: setup
+    attributes:
+      label: Output of setup
+      description: Run `bash setup.sh` again and paste everything it prints
+      render: text
+  - type: textarea
+    id: preflight
+    attributes:
+      label: Preflight result
+      description: For a problem with a video, run `bash scripts/preflight.sh YOUR_VIDEO` and paste the JSON. Replace private names first.
+      render: json
   - type: textarea
     id: logs
     attributes:
       label: Error output
-      description: Paste any error messages or logs
-      render: shell
+      description: The full error text. Leave out what is said in the video.
+      render: text
