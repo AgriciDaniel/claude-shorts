@@ -71,7 +71,7 @@ class CommandLine(unittest.TestCase):
         return self.cli("--transcript", self.source, "--corrections", path, "--output", self.out, *more)
 
     def test_corrections_change_text_only(self):
-        done = self.fix({"remove": [6], "replace": {"1": "Three"}})
+        done = self.fix({"remove": {"6": "like"}, "replace": {"1": ["free", "Three"]}})
         self.assertEqual(done.returncode, 0, done.stderr)
         made = json.loads(self.out.read_text("utf-8"))
         self.assertEqual("".join(c["text"] for c in made["captions"]), " Three habits, saved my shop. It is good now.")
@@ -86,16 +86,34 @@ class CommandLine(unittest.TestCase):
         self.assertEqual(json.loads(self.fix({}).stdout)["words_after"], 12)
 
     def test_refuses_bad_corrections_and_names_all_of_them(self):
-        done = self.fix({"remove": [99, [5, 2], True], "replace": {"50": "a", "1": "a\nb", "2": "x" * 41, "3": " "}, "drop": []})
+        done = self.fix({"remove": {"99": "um", "x": "um", "4": "", "6": "shop", "1": "free habits"}, "drop": [], "replace": {
+            "50": ["a", "b"], "2": ["habits", "a\nb"], "7": ["shop", "x" * 41], "3": ["uh", " "], "8": "It", "9": ["is good", "was"]}})
         self.assertEqual((done.returncode, self.out.exists()), (1, False))
-        self.assertEqual(len(json.loads(done.stderr)["problems"]), 8)
+        self.assertEqual(len(json.loads(done.stderr)["problems"]), 11)
+        self.assertIn('"remove" must be', json.loads(self.fix({"remove": [6]}).stderr)["problems"][0])
+
+    def test_a_number_that_was_counted_wrong_changes_nothing(self):
+        """Whisper splits "$3,000" and "40%", so a count of the words as people see them drifts."""
+        said = "We| grew| 40|%| to| $3|,000| a| month| with| 2|.5| million| visits| a| day.".split("|")
+        said = [said[0], *(t if t.startswith((" ", "%", ",", ".")) else " " + t for t in said[1:])]
+        self.source.write_text(json.dumps({"language": "en", "captions": [
+            {"text": t, "startMs": i * 100, "endMs": i * 100 + 90} for i, t in enumerate(said)]}), encoding="utf-8")
+        for wrong in ({"replace": {"6": ["month", "week"]}}, {"remove": {"6": "month"}}):
+            done = self.fix(wrong)
+            self.assertEqual((done.returncode, self.out.exists()), (1, False))
+            self.assertIn('word 6 is ",000", not "month". The nearest: 8', json.loads(done.stderr)["problems"][0])
+        done = self.fix({"replace": {"8": ["Month", "week"], "5": ["$3", "$4"]}, "remove": {"2": "40 %", "14": "a day"}}, "--allow-large")
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual("".join(c["text"] for c in json.loads(self.out.read_text("utf-8"))["captions"]),
+                         "We grew to $4,000 a week with 2.5 million visits.")
 
     def test_large_removals_need_a_yes(self):
-        done = self.fix({"remove": [[1, 4]]})
+        four, all_words = {"remove": {"1": "free habits, uh, saved"}}, " ".join(c["text"] for c in self.data["captions"])
+        done = self.fix(four)
         self.assertEqual((done.returncode, self.out.exists()), (1, False))
         self.assertIn("--allow-large", json.loads(done.stderr)["error"])
-        self.assertEqual(self.fix({"remove": [[1, 4]]}, "--allow-large").returncode, 0)
-        self.assertEqual(self.fix({"remove": [[0, 11]]}, "--allow-large").returncode, 1)
+        self.assertEqual(self.fix(four, "--allow-large").returncode, 0)
+        self.assertEqual(self.fix({"remove": {"0": all_words}}, "--allow-large").returncode, 1)
 
     @unittest.skipIf(os.name == "nt", "run folders need Unix owners and modes")
     def test_a_run(self):
@@ -106,7 +124,7 @@ class CommandLine(unittest.TestCase):
         shorts_run.write_json(run.path("transcript"), {**self.data, "source": run.data["input"]})
         done = self.cli("--run", run.dir)
         self.assertEqual(json.loads(done.stdout)["words_after"], 10, "only um and uh go without a corrections file")
-        shorts_run.write_json(run.path("corrections"), {"remove": [6]})
+        shorts_run.write_json(run.path("corrections"), {"remove": {"6": "like"}})
         self.assertEqual(self.cli("--run", run.dir).returncode, 0)
         os.utime(run.path("corrections"), (1, 1))
         self.assertIn("older", self.cli("--run", run.dir).stderr)
@@ -120,7 +138,7 @@ class CommandLine(unittest.TestCase):
         data = {"language": "ja", "captions": [{"text": "\u4eca\u65e5\u306f", "startMs": 0, "endMs": 500}]}
         source, corrections, out = (self.tmp / n for n in ("ja.json", "ja-corrections.json", "ja-out.json"))
         source.write_text(json.dumps(data), encoding="utf-8")
-        corrections.write_text(json.dumps({"replace": {"0": "\u660e\u65e5\u306f"}}), encoding="utf-8")
+        corrections.write_text(json.dumps({"replace": {"0": ["\u4eca\u65e5\u306f", "\u660e\u65e5\u306f"]}}), encoding="utf-8")
         # Without -I, because isolated Python ignores the variable.
         done = subprocess.run([sys.executable, str(ROOT / "scripts/clean_captions.py"), "--transcript", str(source), "--corrections", str(corrections),
                                "--output", str(out)], capture_output=True, timeout=30,

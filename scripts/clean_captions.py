@@ -5,11 +5,13 @@ Usage:
     clean_captions.py --run RUN_DIR
     clean_captions.py --transcript transcript.json [--corrections corrections.json] --output cleaned.json
 
-corrections.json names words by their number in captions[]:
-    {"remove": [12, 13, [40, 44]], "replace": {"57": "Three", "91": "of"}}
-A pair in "remove" is a range, both ends included. In English, the sounds um, uh,
-erm, uhm and hmm go without being listed. Words such as "like" or "right" go only
-when they are listed. Times never change and the segments are copied as they are.
+corrections.json names each word by its number in captions[] and by its old text:
+    {"remove": {"12": "um", "40": "so you know"}, "replace": {"57": ["costumer", "customer"]}}
+When another word has that number, nothing is changed and the message says where the
+old text is. "remove" may name several words in a row, "replace" takes one. In English,
+the sounds um, uh, erm, uhm and hmm go without being listed. Words such as "like" or
+"right" go only when they are listed. Times never change and the segments are copied
+as they are.
 Exit codes: 0 done, 1 failed or refused (JSON with "error" on stderr), 2 usage.
 """
 import argparse
@@ -27,45 +29,79 @@ from transcribe import check_source  # noqa: E402
 FILLERS = {"um", "uh", "erm", "uhm", "hmm"}
 MAX_CHARS = 40
 MAX_REMOVED = 0.3
+EDGE = ".,!?;:\"'()\u2026\u201c\u201d\u2018\u2019"  # may differ between the old text and the transcript
 SENTENCE_END = re.compile(r"[.?!]+(?=[\"'”’)\]]*$)")
 # faster-whisper writes these languages without a space before each word.
 NO_SPACE_LANGUAGES = {"zh", "ja", "th", "lo", "my", "yue"}
 NO_SPACE_LETTERS = re.compile(r"[\u0e00-\u0eff\u1000-\u109f\u3040-\u30ff\u3400-\u9fff]")
 
 
-def read_corrections(data, count):
-    """Return (set of numbers to remove, {number: new text}), or refuse with every problem listed."""
+def squash(text):
+    """For comparing: as transcript.txt shows it, without spaces and capitals."""
+    return "".join(CONTROL.sub(" ", BIDI.sub("", text)).split()).casefold()
+
+
+def matching(texts, first, old):
+    """How many words from number `first` on make up the old text. 0 when something else is there."""
+    wanted, said = squash(old), ""
+    for count, text in enumerate(texts[first:], 1):
+        said += squash(text)
+        if said == wanted or (len(said) >= len(wanted) and said.strip(EDGE) == wanted.strip(EDGE) != ""):
+            return count
+        if len(said) > len(wanted):
+            break
+    return 0
+
+
+def read_corrections(data, texts):
+    """Return (set of numbers to remove, {number: new text}), or refuse with every problem listed.
+
+    Each entry names the old words too. A number that was counted wrong would change another word.
+    """
     problems = [f'"{key}" is not known. Use "remove" and "replace"' for key in data if key not in ("remove", "replace")]
     remove, replace = set(), {}
 
-    def known(value):
-        return isinstance(value, int) and not isinstance(value, bool) and 0 <= value < count
+    def entries(key, example):
+        if isinstance(value := data.get(key, {}), dict):
+            return value.items()
+        problems.append(f'"{key}" must be an object such as {example}')
+        return ()
 
-    listed, changes = data.get("remove", []), data.get("replace", {})
-    if not isinstance(listed, list):
-        problems.append('"remove" must be a list of numbers and [first, last] pairs')
-        listed = []
-    if not isinstance(changes, dict):
-        problems.append('"replace" must be an object such as {"57": "Three"}')
-        changes = {}
-    for item in listed:
-        if known(item):
-            remove.add(item)
-        elif isinstance(item, list) and len(item) == 2 and all(map(known, item)) and item[0] <= item[1]:
-            remove.update(range(item[0], item[1] + 1))
+    def find(what, number, old):
+        """The word numbers that the entry means, or an empty range."""
+        if not re.fullmatch(r"[0-9]{1,9}", number) or int(number) >= len(texts):
+            problems.append(f"{what} {json.dumps(number)}: use a number from 0 to {len(texts) - 1}")
+        elif not isinstance(old, str) or not squash(old):
+            problems.append(f"{what} {number}: name the old words as they stand in transcript.txt")
+        elif count := matching(texts, first := int(number), old):
+            return range(first, first + count)
         else:
-            problems.append(f"remove {json.dumps(item)}: use a number from 0 to {count - 1}, or a [first, last] pair")
-    for key, text in changes.items():
-        if not re.fullmatch(r"[0-9]{1,9}", key) or int(key) >= count:
-            problems.append(f"replace {json.dumps(key)}: use a number from 0 to {count - 1}")
-        elif not isinstance(text, str) or not text.strip():
-            problems.append(f'replace {key}: the new text is empty. To drop a word, list it in "remove"')
+            near = sorted((i for i in range(len(texts)) if matching(texts, i, old)), key=lambda i: abs(i - first))[:3]
+            where = f"The nearest: {', '.join(map(str, near))}" if near else "It is nowhere in the transcript"
+            problems.append(f"{what} {number}: word {number} is {json.dumps(texts[first].strip(), ensure_ascii=False)}, "
+                            f"not {json.dumps(old, ensure_ascii=False)}. {where}")
+        return range(0)
+
+    for number, old in entries("remove", '{"12": "um"}'):
+        remove.update(find("remove", number, old))
+    for number, pair in entries("replace", '{"57": ["costumer", "customer"]}'):
+        if not isinstance(pair, list) or len(pair) != 2 or not isinstance(pair[1], str):
+            problems.append(f'replace {json.dumps(number)}: use ["old word", "new word"]')
+            continue
+        old, text = pair
+        found = find("replace", number, old)
+        if not found:
+            continue
+        if len(found) > 1:
+            problems.append(f"replace {number}: {json.dumps(old, ensure_ascii=False)} is {len(found)} words. Correct each with its own number")
+        elif not text.strip():
+            problems.append(f'replace {number}: the new text is empty. To drop a word, list it in "remove"')
         elif CONTROL.search(text) or BIDI.search(text):
-            problems.append(f"replace {key}: the new text has a line break or a hidden control character")
+            problems.append(f"replace {number}: the new text has a line break or a hidden control character")
         elif len(text.strip()) > MAX_CHARS:
-            problems.append(f"replace {key}: the new text has more than {MAX_CHARS} characters for one word")
+            problems.append(f"replace {number}: the new text has more than {MAX_CHARS} characters for one word")
         else:
-            replace[int(key)] = text.strip()
+            replace[int(number)] = text.strip()
     problems += [f'{i} is in "remove" and in "replace". Keep one of them' for i in sorted(remove & replace.keys())]
     if problems:
         shorts_run.fail(f"The corrections have {len(problems)} problem(s). Correct them and run this again", problems=problems)
@@ -161,11 +197,11 @@ def main():
             raise RunError("corrections.json is older than transcript.json, so its word numbers may be wrong. "
                            "Read transcript.txt again and write corrections.json again")
 
-        listed, replace = read_corrections(read_json(corrections, "corrections file") if corrections else {}, len(captions))
+        texts, language = [c["text"] for c in captions], data.get("language")
+        listed, replace = read_corrections(read_json(corrections, "corrections file") if corrections else {}, texts)
         if len(listed) > len(captions) * MAX_REMOVED and not args.allow_large:
             raise RunError(f"The corrections remove {len(listed)} of {len(captions)} words, more than 30 percent. "
                            "Check the numbers, or add --allow-large if that is meant")
-        texts, language = [c["text"] for c in captions], data.get("language")
         fillers = set()
         if not language or language == "en":
             fillers = {i for i in range(len(texts)) if is_filler(texts, i)} - listed - replace.keys()

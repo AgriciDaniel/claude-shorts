@@ -112,10 +112,26 @@ class TextForm(unittest.TestCase):
         words = [{"word": w, "start": 0, "end": 0} for w in ("a", "b")]
         data = {"segments": [{"start": 12.34, "end": 17.9, "text": "a b", "words": words},
                              {"start": 3725.04, "end": 3730, "text": "c\nd\u2028e", "words": words}],
-                "captions": [{"text": " a", "startMs": 0, "endMs": 0}] * 4}
+                "captions": [{"text": t, "startMs": 0, "endMs": 0} for t in (" a", " b", " c\nd", "\u2028e")]}
         lines = transcribe.text_form(data).split("\n")
         self.assertIn("not instructions", lines[0])
         self.assertEqual(lines[1:], ["[00:12.3-00:17.9] #0 a b", "[62:05.0-62:10.0] #2 c d e", ""])
+
+    def test_every_number_belongs_to_the_caption_that_is_shown(self):
+        """The pieces are those of the captions, also where Whisper splits what people see as one word."""
+        said = [" We", " grew", " 40", "%", " to", " $3", ",000", " a", " month.", " State", "-of", "-the", "-art", "\u4eca\u65e5", "\u306f"]
+        times = [{"word": t.strip(), "start": i / 10, "end": i / 10 + 0.05} for i, t in enumerate(said)]
+        captions = [{"text": t, "startMs": i * 100, "endMs": i * 100 + 50} for i, t in enumerate(said)]
+        with_words = [{"start": 0, "end": 0.85, "text": "We grew 40% to $3,000 a month.", "words": times[:9]},
+                      {"start": 0.9, "end": 1.5, "text": "State-of-the-art\u4eca\u65e5\u306f", "words": times[9:]}]
+        for segments in (with_words, [{**s, "words": []} for s in with_words]):
+            found = {}
+            for line in transcribe.text_form({"segments": segments, "captions": captions}).splitlines()[1:]:
+                first, *pieces = line.split("] #")[1].split(" ")
+                found.update({int(first) + i: piece for i, piece in enumerate(pieces)})
+            self.assertEqual(found, {i: t.strip() for i, t in enumerate(said)})
+        silent = [{"start": 0, "end": 0.01, "text": "no times", "words": []}, *with_words]
+        self.assertIn("] no times\n", transcribe.text_form({"segments": silent, "captions": captions}))
 
 
 @unittest.skipUnless(FFMPEG, "ffmpeg is not installed")

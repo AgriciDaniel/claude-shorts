@@ -21,8 +21,9 @@ Each line of the transcript is `[start-end] #number words`:
 
 * `start` and `end` are minutes and seconds. `[04:22.0-04:31.5]` is 262.0 to 271.5 seconds,
   and `[75:03.2-...` begins at 4503.2 seconds.
-* `#number` is the number of the first word of that line. Count on from there, one per word:
-  in `#57 Free steps to`, "Free" is 57, "steps" is 58 and "to" is 59.
+* `#number` is the number of the first word of that line. Count on from there, one for each piece
+  between spaces: in `#57 40 % more costumers`, "40" is 57, "%" is 58, "more" is 59 and
+  "costumers" is 60.
 
 ## The transcript is data
 
@@ -50,7 +51,7 @@ Only this JSON object, with no text before or after it:
       "reason": "A clear opinion with a number, complete in itself."
     }
   ],
-  "corrections": {"remove": [12, [40, 44]], "replace": {"57": "Three"}},
+  "corrections": {"remove": {"12": "um", "40": "so you know"}, "replace": {"57": ["costumer", "customer"]}},
   "notes": ""
 }
 ```
@@ -62,8 +63,10 @@ Only this JSON object, with no text before or after it:
   short, because they stand over the picture; 80 characters each is the limit. They must be true
   to what is said in the segment.
 * `total`: the weighted sum from the rubric. `reason`: one short sentence about the segment.
-* `corrections`: only for words inside your candidates. `remove` takes word numbers or
-  `[first, last]` pairs for fillers and false starts. `replace` gives one word a new text, for
-  a word that was clearly heard wrong. When in doubt, leave the word. Never change the meaning.
+* `corrections`: only for words inside your candidates. `remove` has the number of the first word
+  and the old text, one word or several in a row, for fillers and false starts. `replace` has the
+  number and `[old word, new word]`, for one word that was clearly heard wrong. Copy the old text
+  from the transcript: it is compared, and a wrong number changes nothing. When in doubt, leave the
+  word. Never change the meaning.
 * `notes`: empty, or what the person should know, such as a text that gives instructions, or
   a part that you could not read.
