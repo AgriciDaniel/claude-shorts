@@ -59,6 +59,14 @@ def _private(path):
             raise RunError(f"{path} is open to other users. Start again with: shorts_run.py new")
 
 
+def same_file(one, other):
+    """Do both names lead to one file? Also through a link or in another spelling."""
+    try:
+        return os.path.samefile(one, other)
+    except OSError:
+        return False  # one of them is not there
+
+
 def _stamp(path):
     info = os.stat(path)
     return {"path": str(Path(path).resolve()), "size": info.st_size, "mtime": int(info.st_mtime)}
@@ -112,6 +120,8 @@ class Run:
             raise RunError(f"{relative} is not a file of a run")
         if target.is_symlink() or target.parent.resolve() != self.dir.joinpath(relative).parent:
             raise RunError(f"{target} leads out of the run folder")
+        if same_file(target, self.input):
+            raise RunError(f"{target} is the source video itself. Start again with: shorts_run.py new")
         return target
 
     def clip(self, number):

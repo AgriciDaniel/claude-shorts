@@ -77,13 +77,37 @@ class Extract(unittest.TestCase):
         """The picture ends after 5 seconds here, so the second clip has none."""
         short = self.tmp / "short.mp4"
         ff("-t", "5", "-i", self.video, "-i", self.video, "-map", "0:v", "-map", "1:a", "-c", "copy", short)
-        self.clips.mkdir()
-        (self.clips / "clip_02.mp4").write_bytes(b"old")
-        done = self.explicit(short, {"id": 1, "start": 0, "end": 4}, {"id": 2, "start": 12, "end": 18})
+        with mock.patch.dict(os.environ, {"SHORTS_TMP": str(self.tmp / "runs")}):
+            run = shorts_run.new(short)
+        run.clip(2).write_bytes(b"old")
+        shorts_run.write_json(run.path("snapped"), {"segments": [{"id": 1, "start": 0, "end": 4}, {"id": 2, "start": 12, "end": 18}],
+                                                    "style": "bold", "platform": "all", "content_type": "screen"})
+        done = self.cli("--run", run.dir)
         self.assertEqual((done.returncode, done.stdout), (1, ""))
         error = json.loads(done.stderr.strip().splitlines()[-1])
         self.assertEqual(([c["id"] for c in error["clips"]], [f["id"] for f in error["failed"]]), ([1], [2]))
-        self.assertEqual([p.name for p in self.clips.iterdir()], ["clip_01.mp4"])
+        self.assertEqual([p.name for p in run.path("clips").iterdir()], ["clip_01.mp4"])
+
+    def test_the_source_and_other_files_are_never_a_target(self):
+        """The source is clip_01.mp4 in the target folder, or a file of the person has that name."""
+        self.clips.mkdir()
+        source, linked = self.clips / "clip_02.mp4", self.tmp / "linked.mp4"
+        shutil.copy(self.video, source)
+        os.link(source, linked)
+        before = source.read_bytes()
+        for video in (source, linked):
+            done = self.explicit(video, {"id": 1, "start": 0, "end": 5}, {"id": 2, "start": 5, "end": 10})
+            self.assertEqual(done.returncode, 1)
+            self.assertIn("source video", json.loads(done.stderr)["error"])
+            self.assertEqual([p.name for p in self.clips.iterdir()], ["clip_02.mp4"], "nothing is cut before the check")
+            self.assertEqual(source.read_bytes(), before)
+        for name in ("clip_02.mp4", "clip_02.mp4.part.mp4"):
+            shutil.rmtree(self.clips)
+            self.clips.mkdir()
+            (self.clips / name).write_bytes(b"mine")
+            done = self.explicit(self.video, {"id": 1, "start": 0, "end": 5}, {"id": 2, "start": 5, "end": 10})
+            self.assertIn("is there already", done.stderr)
+            self.assertEqual({p.name: p.read_bytes() for p in self.clips.iterdir()}, {name: b"mine"})
 
     def test_no_sound_is_refused(self):
         mute = self.tmp / "mute.mp4"

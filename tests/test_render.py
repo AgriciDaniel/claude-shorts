@@ -13,6 +13,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parent.parent
 REMOTION = ROOT / "remotion"
@@ -178,6 +179,34 @@ class CommandLine(unittest.TestCase):
             done = render("--run", folder, "--style", "bold")
         self.assertEqual(done.returncode, 1)
         self.assertIn("is not a run folder", json.loads(done.stderr)["error"])
+
+    def test_nothing_that_is_there_already_is_replaced(self):
+        """Without --run a file with that name can be the person's own. In a run it can only be the source."""
+        with tempfile.TemporaryDirectory() as folder:
+            tmp = Path(folder).resolve()
+            (tmp / "s.json").write_text('{"segments": [{"id": 1, "start": 0, "end": 3}]}')
+            (tmp / "c.json").write_text('{"captions": [], "clips": {}}')
+            for name in ("short_01.mp4", "short_01.mp4.part.mp4"):
+                out = tmp / f"out {name}"
+                out.mkdir()
+                (out / name).write_bytes(b"mine")
+                done = render("--segments", tmp / "s.json", "--reframe", tmp / "c.json", "--captions", tmp / "c.json",
+                              "--clips-dir", tmp, "--output-dir", out)
+                self.assertEqual(done.returncode, 1)
+                self.assertIn(b"is there already", done.stderr)
+                self.assertEqual({p.name: p.read_bytes() for p in out.iterdir()}, {name: b"mine"})
+
+            video = tmp / "talk.mp4"
+            video.write_bytes(b"the source")
+            with mock.patch.dict(os.environ, {"SHORTS_TMP": str(tmp / "runs")}):
+                job = shorts_run.new(video)
+            os.link(video, job.rendered(1))
+            shorts_run.write_json(job.path("snapped"), {"segments": [{"id": 1, "start": 0, "end": 3}]})
+            for name in ("reframe", "transcript"):
+                shorts_run.write_json(job.path(name), {"captions": [], "clips": {}})
+            done = render("--run", job.dir, "--style", "bold")
+            self.assertIn(b"is the source video", done.stderr)
+            self.assertTrue((job.dir / "render/short_01.mp4").exists())
 
 
 @needs_tools

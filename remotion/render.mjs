@@ -110,6 +110,7 @@ async function findPaths(args) {
     captions: cleaned ? found.transcript_cleaned : found.transcript,
     clips: found.clips,
     output: found.render,
+    input: found.input,
   };
 }
 
@@ -127,6 +128,21 @@ function readJson(file, madeBy) {
     // Same message as for a file that holds only a number or a text.
   }
   throw new Stop(`${file} is not usable JSON. Run ${madeBy} again`);
+}
+
+/** Refuse before anything is written: a render never replaces the source, or without --run any file. */
+function checkOutputs(outputs, input) {
+  const id = (file) => {
+    const { dev, ino } = fs.statSync(file, { bigint: true });
+    return `${dev}:${ino}`;
+  };
+  for (const file of outputs.flatMap((output) => [output, `${output}.part.mp4`])) {
+    if (!fs.lstatSync(file, { throwIfNoEntry: false })) continue;
+    if (!input) throw new Stop(`${file} is there already. Nothing was rendered. Use another --output-dir, or move that file away`);
+    if (fs.existsSync(file) && fs.existsSync(input) && id(file) === id(input)) {
+      throw new Stop(`${file} is the source video. Nothing was rendered. Start again with: shorts_run.py new`);
+    }
+  }
 }
 
 /** Everything a segment needs, or an error that says why it cannot be rendered. */
@@ -280,6 +296,8 @@ async function main() {
     throw new Stop(`The segment ids in ${paths.segments} must be different whole numbers. Correct them, then try again`);
   }
 
+  const outputOf = (id) => path.join(paths.output, `short_${String(id).padStart(2, "0")}.mp4`);
+  checkOutputs(ids.map(outputOf), paths.input);
   fs.mkdirSync(paths.output, { recursive: true });
   const jobs = [];
   const results = [];
@@ -288,7 +306,7 @@ async function main() {
     const number = String(segment).padStart(2, "0");
     const clipName = `clip_${number}.mp4`;
     const clip = path.join(paths.clips, clipName);
-    const output = path.join(paths.output, `short_${number}.mp4`);
+    const output = outputOf(segment);
     // Export takes what is in a run, so a render from before must not stand in for a failed one.
     if (args.run) fs.rmSync(output, { force: true });
     try {

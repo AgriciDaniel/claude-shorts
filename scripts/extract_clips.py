@@ -9,6 +9,7 @@ Copies the picture and sound without encoding them again. An MP4 file then holds
 some extra picture before the cut, because a copy can only begin at a key frame,
 and an edit list that hides it: players and Remotion start on the exact frame.
 When a copy is not possible the clip is encoded again, and the result says so.
+Without --run it refuses when a file with the name of a clip is in DIR already.
 Exit codes: 0 done, 1 a clip failed or refused (JSON with "error" on stderr), 2 usage.
 """
 import argparse
@@ -55,11 +56,25 @@ def cut(video, start, end, codecs, target, timeout):
     return clip
 
 
+def part_of(target):
+    return target.with_name(target.name + ".part.mp4")
+
+
+def check_targets(video, targets, own_folder):
+    """Refuse before the first cut: a clip must never replace the source, or a file that is not ours."""
+    for target in targets:
+        for path in (target, part_of(target)):
+            if shorts_run.same_file(path, video):
+                raise RunError(f"{path} is the source video, or a link to it. Nothing was cut. Use another folder for the clips")
+            if not own_folder and os.path.lexists(path):
+                raise RunError(f"{path} is there already. Nothing was cut. Use another folder for the clips, or move that file away")
+
+
 def extract(video, media, seg, target):
     """Copy, or encode again when a copy cannot work. Returns what was done."""
     start, end = seg["start"], min(seg["end"], media["duration"])
-    part = target.with_name(target.name + ".part.mp4")
-    # An older cut must not stay under this name when the new one fails.
+    part = part_of(target)
+    # An older cut of this run must not stay under this name when the new one fails.
     target.unlink(missing_ok=True)
     done = {"id": seg["id"], "clip": str(target), "method": "copy"}
     try:
@@ -111,6 +126,7 @@ def main():
         checked(data, media["duration"], complete=bool(args.run))
         if not args.run:
             folder.mkdir(parents=True, exist_ok=True)
+        check_targets(video, [clip(seg["id"]) for seg in data["segments"]], own_folder=bool(args.run))
 
         clips, failed = [], []
         for seg in data["segments"]:
