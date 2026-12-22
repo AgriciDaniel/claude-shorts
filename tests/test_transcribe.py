@@ -2,10 +2,12 @@
 
 Run: python3 -m unittest discover -s tests -v
 """
+import array
 import contextlib
 import io
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -35,6 +37,7 @@ def fake_modules(cards=1, gpu_error=None, words=(" Hello", " world.")):
     class WhisperModel:
         def __init__(self, name, device, compute_type):
             loads.append((device, compute_type))
+            assert name.startswith("/models/") or "/" in name, name
             self.model = types.SimpleNamespace(device=device, compute_type=compute_type)
 
         def transcribe(self, audio, **options):
@@ -47,7 +50,9 @@ def fake_modules(cards=1, gpu_error=None, words=(" Hello", " world.")):
             return found(), types.SimpleNamespace(language=options["language"] or "en", language_probability=0.9)
 
     modules = {
-        "faster_whisper": types.SimpleNamespace(WhisperModel=WhisperModel),
+        "faster_whisper": types.SimpleNamespace(
+            WhisperModel=WhisperModel, available_models=lambda: ["large-v3", "small", "tiny"],
+            download_model=lambda name, revision=None: f"/models/{name}/{revision}"),
         "ctranslate2": types.SimpleNamespace(get_cuda_device_count=lambda: cards,
                                              get_supported_compute_types=lambda device: {"float16", "int8"}),
     }
@@ -94,6 +99,12 @@ class Device(unittest.TestCase):
                 self.assertIn(step, str(result))
                 self.assertEqual(len(loads), 1)
         self.assertIn("No NVIDIA", str(self.go(device="cuda", cards=0)[0]))
+
+    def test_the_named_models_have_a_fixed_version(self):
+        text = (ROOT / "SKILL.md").read_text("utf-8")
+        self.assertEqual({"large-v3", *re.findall(r"--model ([\w.-]+)", text)}, set(transcribe.MODEL_VERSIONS))
+        for version in transcribe.MODEL_VERSIONS.values():
+            self.assertRegex(version, r"^[0-9a-f]{40}$")
 
     def test_another_error_is_not_hidden_by_a_second_try(self):
         result, loads, _ = self.go(gpu_error="model file is damaged")
@@ -190,6 +201,15 @@ class Files(unittest.TestCase):
         code, said, warning = self.main(self.video, "--output", out)
         self.assertEqual((code, said["text_output"]), (0, None))
         self.assertEqual(out.with_suffix(".txt").read_text(), "my own notes")
+
+    def test_sound_that_begins_late_keeps_its_time(self):
+        late, wav = self.tmp / "late.mkv", self.tmp / "late.wav"
+        subprocess.run(["ffmpeg", "-v", "error", "-i", str(self.video), "-itsoffset", "2", "-i", str(self.video), "-map", "0:v",
+                        "-map", "1:a", "-c", "copy", str(late)], check=True, timeout=60)
+        transcribe.extract_audio(late, wav, 8)
+        samples = array.array("h", wav.read_bytes()[78:])
+        first = next(i for i, value in enumerate(samples) if abs(value) > 300) / 16000
+        self.assertAlmostEqual(first, 2, delta=0.1)
 
     def test_no_sound_and_no_speech_are_clear_errors(self):
         for video, words, text in ((self.mute, (" a",), "has no sound"), (self.video, (), "No speech")):
