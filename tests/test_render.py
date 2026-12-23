@@ -320,8 +320,16 @@ class RenderRun(unittest.TestCase):
             shorts_run.write_json(job.path("snapped"), {"style": "bold", "segments": [{"id": 1, "start": 100, "end": 102}]})
             temp = tmp / "temp"
             temp.mkdir()
+            # A browser that still writes makes the first removal fail. That is a matter of
+            # luck, so here it always fails.
+            (tmp / "busy.mjs").write_text(
+                'import fs from "node:fs";\nconst real = fs.rmSync;\nlet failed = false;\n'
+                'fs.rmSync = (file, options) => {\n'
+                '  if (failed || !/shorts-render-[^/]*$/.test(file)) return real(file, options);\n'
+                '  failed = true;\n  throw Object.assign(new Error("Directory not empty"), { code: "ENOTEMPTY" });\n};\n')
             process = subprocess.Popen(["node", str(RENDER), "--run", str(job.dir)], stdout=subprocess.DEVNULL, stderr=subprocess.PIPE,
-                                       env={**os.environ, **RENDER_ENV, "TMPDIR": str(temp)})
+                                       env={**os.environ, **RENDER_ENV, "TMPDIR": str(temp),
+                                            "NODE_OPTIONS": f"--import {(tmp / 'busy.mjs').as_uri()}"})
             for line in process.stderr:
                 if json.loads(line).get("status") == "starting" and b'"render"' in line:
                     break

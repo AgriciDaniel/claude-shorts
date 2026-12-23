@@ -209,6 +209,19 @@ async function loadRemotion() {
   return remotion;
 }
 
+/** Remove a file or folder. A program that was ended a moment ago may still write there, so look and try again. */
+function remove(file) {
+  for (let attempt = 1; attempt <= 40; attempt++) {
+    try {
+      fs.rmSync(file, { recursive: true, force: true });
+    } catch (err) {
+      if (attempt === 40) say({ warning: `Could not remove ${file}: ${err.message}` });
+    }
+    if (!fs.existsSync(file)) return;
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50);
+  }
+}
+
 async function renderAll(jobs, results, failed) {
   const { bundle, openBrowser, renderMedia, selectComposition } = await loadRemotion();
   // Remotion leaves its bundle and copies of the clips in the temp folder. In a folder
@@ -216,8 +229,7 @@ async function renderAll(jobs, results, failed) {
   const temp = fs.mkdtempSync(path.join(os.tmpdir(), "shorts-render-"));
   for (const name of ["TMPDIR", "TEMP", "TMP"]) process.env[name] = temp;
   const leftovers = new Set([temp]);
-  // Also runs after Ctrl+C: Remotion ends the browser and the process then.
-  const clean = () => leftovers.forEach((file) => fs.rmSync(file, { recursive: true, force: true }));
+  const clean = () => leftovers.forEach(remove);
   process.on("exit", clean);
   // Without these, a stopped program leaves its files: Node does not run "exit" for a signal.
   for (const [signal, code] of [["SIGINT", 130], ["SIGTERM", 143], ["SIGHUP", 129]]) {
@@ -234,6 +246,10 @@ async function renderAll(jobs, results, failed) {
     });
     server = await serveClips(new Map(jobs.map((job) => [job.clipName, job.clip])));
     browser = await openBrowser("chrome", { logLevel: "error" });
+    // After Ctrl+C, Remotion ends the browser in an "exit" listener of its own. Ours must come
+    // after it: a browser that still writes makes the removal stop halfway.
+    process.off("exit", clean);
+    process.on("exit", clean);
 
     for (const { segment, clipName, output, inputProps } of jobs) {
       const props = { ...inputProps, clipSrc: `${server.url}/${clipName}` };
