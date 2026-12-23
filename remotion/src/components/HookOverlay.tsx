@@ -1,9 +1,29 @@
 import { useCurrentFrame, useVideoConfig, spring, interpolate } from "remotion";
+import { STARTS_NO_SPACE } from "../hooks/useCaptionPages";
+import { FONT_FAMILY } from "../styles/fonts";
+import { HOOK_TOP, TEXT_SIDE, TEXT_WIDTH } from "../styles/safeZone";
+import { measureWith, type Font } from "../styles/measure";
 
 interface HookOverlayProps {
   line1: string;
   line2: string;
+  /** A dark plate behind the text, for screen recordings with small text of their own. */
+  plate: boolean;
 }
+
+const PLATE_SIDE = 28;
+
+const LINE1: Font = { fontFamily: FONT_FAMILY.montserrat, fontSize: 48, fontWeight: 800 };
+const LINE2: Font = { fontFamily: FONT_FAMILY.inter, fontSize: 32, fontWeight: 700 };
+
+/** The font size at which a text takes at most this many rows and no word is wider than the text area. */
+const fitSize = (text: string, font: Font, rows: number): number => {
+  const measure = measureWith(font);
+  const widest = Math.max(1, ...text.split(/\s+/).filter((w) => !STARTS_NO_SPACE.test(w)).map(measure));
+  // Rows are never quite full, because words move to the next one whole.
+  const room = Math.min(1, TEXT_WIDTH / widest, (0.85 * rows * TEXT_WIDTH) / Math.max(1, measure(text)));
+  return Math.floor(font.fontSize * room);
+};
 
 /**
  * Hook text overlay shown in the first 3.5 seconds.
@@ -12,7 +32,7 @@ interface HookOverlayProps {
  *
  * Animation: Spring pop-in at 0.3s, fade-out at 3.0s
  */
-export const HookOverlay: React.FC<HookOverlayProps> = ({ line1, line2 }) => {
+export const HookOverlay: React.FC<HookOverlayProps> = ({ line1, line2, plate }) => {
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
   const currentTimeSec = frame / fps;
@@ -41,23 +61,32 @@ export const HookOverlay: React.FC<HookOverlayProps> = ({ line1, line2 }) => {
     <div
       style={{
         position: "absolute",
-        top: 40,
-        left: 40,
-        right: 40,
+        top: HOOK_TOP,
+        left: TEXT_SIDE - PLATE_SIDE,
+        right: TEXT_SIDE - PLATE_SIDE,
+        width: "fit-content",
+        margin: "0 auto",
+        padding: plate ? `16px ${PLATE_SIDE}px 20px` : `0 ${PLATE_SIDE}px`,
+        borderRadius: 20,
+        backgroundColor: plate ? "rgba(0, 0, 0, 0.72)" : "transparent",
         display: "flex",
         flexDirection: "column",
         alignItems: "center",
         gap: 8,
         opacity,
         transform: `scale(${scale})`,
+        // The pop-in grows downwards, so it never enters the area the apps cover.
+        transformOrigin: "top center",
+        overflowWrap: "anywhere",
+        textWrap: "balance",
       }}
     >
       {line1 && (
         <div
+          dir="auto"
           style={{
-            fontFamily: "'Montserrat', sans-serif",
-            fontWeight: 800,
-            fontSize: 48,
+            ...LINE1,
+            fontSize: fitSize(line1, LINE1, 3),
             color: "white",
             textShadow: "3px 3px 0 black, -3px -3px 0 black, 3px -3px 0 black, -3px 3px 0 black",
             textAlign: "center",
@@ -69,12 +98,12 @@ export const HookOverlay: React.FC<HookOverlayProps> = ({ line1, line2 }) => {
       )}
       {line2 && (
         <div
+          dir="auto"
           style={{
-            fontFamily: "'Inter', sans-serif",
-            fontWeight: 600,
-            fontSize: 28,
+            ...LINE2,
+            fontSize: fitSize(line2, LINE2, 2),
             color: "#00BFFF",
-            textShadow: "2px 2px 0 black",
+            textShadow: "2px 2px 0 black, -2px -2px 0 black, 2px -2px 0 black, -2px 2px 0 black",
             textAlign: "center",
             lineHeight: 1.3,
           }}

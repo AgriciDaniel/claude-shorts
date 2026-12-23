@@ -1,15 +1,45 @@
 version: 2
+# Seven days of waiting gives the community time to find a bad release. Security updates do not wait.
 updates:
   - package-ecosystem: "pip"
-    directory: "/"
+    directories: ["/", "/ci"]
     schedule:
       interval: "weekly"
-    labels:
-      - "dependencies"
+    cooldown:
+      default-days: 7
     open-pull-requests-limit: 5
+    # requirements.txt says why each of these stops where it does. Dependabot does not
+    # update requirements.lock: make it again with the command in requirements.txt.
+    ignore:
+      - dependency-name: "av"
+        versions: [">=19"]
+      - dependency-name: "opencv-python-headless"
+        versions: [">=5"]
+      - dependency-name: "faster-whisper"
+        versions: [">=2"]
+      - dependency-name: "onnxruntime"
+
+  - package-ecosystem: "npm"
+    directory: "/remotion"
+    schedule:
+      interval: "weekly"
+    cooldown:
+      default-days: 7
+    open-pull-requests-limit: 5
+    # Remotion works only when all its packages have the same version.
+    groups:
+      remotion:
+        patterns:
+          - "remotion"
+          - "@remotion/*"
+
   - package-ecosystem: "github-actions"
     directory: "/"
     schedule:
       interval: "weekly"
-    labels:
-      - "dependencies"
+    cooldown:
+      default-days: 7
+    groups:
+      actions:
+        patterns:
+          - "*"

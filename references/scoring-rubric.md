@@ -1,106 +1,90 @@
-# Segment Scoring Rubric
+# How to score a segment
 
-When analyzing a transcript for shortform candidates, score each segment on these 5 dimensions. Each dimension is scored 0-100, then weighted to produce a final score.
-
-## Dimensions
-
-### 1. Hook Strength (Weight: 0.30)
-
-The first 3 seconds determine whether a viewer scrolls past or stays. Score based on which hook archetype is present:
-
-| Archetype | Example | Score Range |
-|-----------|---------|-------------|
-| Bold/Contrarian | "Everything you know about X is wrong" | 80-100 |
-| Curiosity Gap | "There's one thing nobody tells you about..." | 75-95 |
-| Value Promise | "Here's the exact framework I used to..." | 70-90 |
-| Pattern Interrupt | "Wait, let me show you something weird" | 70-90 |
-| Payoff Preview | "By the end of this you'll know how to..." | 65-85 |
-| Mid-Action Start | [Starts mid-sentence with energy] | 60-80 |
-| Hidden Knowledge | "The secret that [authority figures] don't share" | 60-80 |
-| Weak/Generic | "So today I want to talk about..." | 10-40 |
-
-**Boosters** (+5-10 each):
-- Contains a specific number ("3 steps", "$50K", "in 30 days")
-- Names a recognizable entity (person, company, tool)
-- Implies personal experience ("I tested", "I spent 6 months")
-
-### 2. Standalone Coherence (Weight: 0.25)
-
-The segment must make complete sense to someone who hasn't seen the rest of the video.
-
-| Criteria | Score |
-|----------|-------|
-| Complete self-contained narrative arc (setup → development → resolution) | 85-100 |
-| Complete idea with minor context gaps (viewer can infer) | 65-84 |
-| Mostly standalone but references earlier content ("as I said before") | 40-64 |
-| Requires prior context to understand ("so going back to that point") | 10-39 |
-| Fragment — starts or ends mid-thought | 0-9 |
-
-**Red flags** (automatic low score):
-- "As I mentioned earlier..."
-- "Going back to what we discussed..."
-- Pronouns without clear referents ("he said that...")
-- Cuts off mid-sentence at the end
-
-### 3. Emotional Intensity (Weight: 0.20)
-
-Strong emotions drive shares and comments.
-
-| Signal | Score Range |
-|--------|-------------|
-| Passionate rant / strong opinion with conviction | 80-100 |
-| Surprise reveal / unexpected twist | 75-95 |
-| Genuine humor / laughter | 70-90 |
-| Personal vulnerability / honest failure story | 70-90 |
-| Enthusiastic explanation of something fascinating | 60-80 |
-| Calm but insightful observation | 40-60 |
-| Monotone recitation of facts | 10-30 |
-
-### 4. Value Density (Weight: 0.15)
-
-How much actionable content is packed per second.
-
-| Content Type | Score Range |
-|--------------|-------------|
-| Step-by-step process / exact method | 80-100 |
-| Framework / mental model with examples | 75-95 |
-| Specific data points / research findings | 70-90 |
-| Counter-intuitive insight with explanation | 65-85 |
-| General advice with some specifics | 40-60 |
-| Vague platitudes ("work harder", "be consistent") | 10-30 |
-
-**Duration adjustment**: Penalize segments where >30% of time is filler, repetition, or tangents.
-
-### 5. Payoff Quality (Weight: 0.10)
-
-How satisfying the ending feels.
-
-| Ending Type | Score Range |
-|-------------|-------------|
-| Punchline / satisfying reveal | 85-100 |
-| Clear call-to-action with specific next step | 75-90 |
-| Complete thought — natural stopping point | 65-80 |
-| Fades into next topic (can be cut cleanly) | 40-60 |
-| Cuts off mid-thought / no resolution | 10-30 |
-
-## Scoring Formula
+Give each candidate five scores from 0 to 100, then add them up with their weights. **The weights, the
+score ranges and the limit of 60 are our own judgement,** not measured results. They help to compare moments of the
+same video. They do not predict views.
 
 ```
-final_score = (hook * 0.30) + (coherence * 0.25) + (emotion * 0.20) + (value * 0.15) + (payoff * 0.10)
+total = hook * 0.30 + coherence * 0.25 + emotion * 0.20 + value * 0.15 + payoff * 0.10
 ```
 
-## Candidate Selection Guidelines
+## hook: do the first three seconds make somebody stay? (0.30)
 
-1. **Target 8-12 candidates** from a typical 30-60 minute video
-2. **Duration sweet spot**: 15-55 seconds (peak engagement at 25-40s)
-3. **Minimum score threshold**: 60 (below this, skip the segment)
-4. **Diversity**: Don't select 5 segments about the same subtopic
-5. **Spacing**: Prefer segments at least 2 minutes apart in source
-6. **Natural boundaries**: Align start/end with sentence boundaries, not mid-word
+| Opening | Example | Score |
+|---|---|---|
+| Bold or against the common view | "Everything you know about X is wrong" | 80 to 100 |
+| Opens a question | "There is one thing nobody tells you about..." | 75 to 95 |
+| Promises something useful | "Here is the exact list I used to..." | 70 to 90 |
+| Breaks the pattern | "Wait, let me show you something odd" | 70 to 90 |
+| Names the result first | "By the end you will know how to..." | 65 to 85 |
+| Starts in the middle of the action | A strong sentence without introduction | 60 to 80 |
+| General | "So today I want to talk about..." | 10 to 40 |
 
-## Hook Text Generation
+Add 5 to 10 for each: a specific number, a known name, something the speaker did or tested.
 
-For each selected segment, write a hook overlay:
-- **Line 1**: 4-8 words, the attention-grabbing statement (white, large)
-- **Line 2**: 3-6 words, context or subtitle (cyan, smaller)
-- Lines should NOT duplicate the first spoken words — they complement the audio
+## coherence: does it make sense to somebody who saw nothing else? (0.25)
+
+| Segment | Score |
+|---|---|
+| Complete: a beginning, a point, an end | 85 to 100 |
+| Complete idea, small gaps the viewer can fill | 65 to 84 |
+| Refers to something earlier | 40 to 64 |
+| Cannot be understood without it | 10 to 39 |
+| Starts or ends in the middle of a thought | 0 to 9 |
+
+Low at once: "as I said before", "back to what we discussed", "he said that" without a name, an end in
+the middle of a sentence.
+
+## emotion: does the speaker care, and can one hear it? (0.20)
+
+| Tone | Score |
+|---|---|
+| Strong opinion, said with conviction | 80 to 100 |
+| A surprise or a turn | 75 to 95 |
+| Real humor; an honest story of a failure | 70 to 90 |
+| Enthusiasm about the subject | 60 to 80 |
+| Calm, with an insight | 40 to 60 |
+| Facts read out | 10 to 30 |
+
+You read words and do not hear the voice, so stay careful here.
+
+## value: how much can the viewer use? (0.15)
+
+| Content | Score |
+|---|---|
+| Steps or an exact method | 80 to 100 |
+| A way to think about it, with examples | 75 to 95 |
+| Numbers or findings | 70 to 90 |
+| An unexpected insight, explained | 65 to 85 |
+| General advice with some detail | 40 to 60 |
+| Empty phrases ("work harder") | 10 to 30 |
+
+Take off points when much of the time is filler, repetition or a side track.
+
+## payoff: does the end satisfy? (0.10)
+
+| End | Score |
+|---|---|
+| A punchline or a reveal | 85 to 100 |
+| A clear next step | 75 to 90 |
+| A finished thought | 65 to 80 |
+| Runs into the next subject, but can be cut | 40 to 60 |
+| No end | 10 to 30 |
+
+## Choosing
+
+1. A long video usually gives 8 to 12 candidates. Fewer is right for a short one: three good moments are
+   better than ten weak ones.
+2. 15 to 55 seconds each, unless the person wants something else. Up to 180 is possible.
+3. Leave out everything below 60, unless the person asks for more.
+4. Mix the subjects, and avoid segments that overlap.
+5. Start and end with a sentence.
+
+## Hook text
+
+Two lines that stand over the first seconds:
+
+* Line 1: 4 to 8 words, the point. Line 2: 3 to 6 words, the context. Longer lines cover the face in a
+  close picture.
+* Add to the first spoken words, do not repeat them.
+* True to what is said. No promise that the segment does not keep.

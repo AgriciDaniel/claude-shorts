@@ -1,0 +1,20 @@
+{"id": "T01", "should_load": true, "held_out": false, "request": "/shorts ~/Videos/keynote.mp4"}
+{"id": "T02", "should_load": true, "held_out": false, "request": "I recorded a 50 minute webinar yesterday. Can you pull the best bits out of it for TikTok?"}
+{"id": "T03", "should_load": true, "held_out": true, "request": "Turn this podcast episode into a handful of reels with captions"}
+{"id": "T04", "should_load": true, "held_out": false, "request": "find the strongest moments in interview.mov and make them vertical with subtitles burned in"}
+{"id": "T05", "should_load": true, "held_out": true, "request": "I need 5 YouTube Shorts from my last lecture, bold captions please"}
+{"id": "T06", "should_load": true, "held_out": false, "request": "repurpose this long video into shortform content for instagram"}
+{"id": "T07", "should_load": true, "held_out": true, "request": "can you chop my conference talk into small clips I can post on social media this week"}
+{"id": "T08", "should_load": true, "held_out": false, "request": "make vertical clips out of screen-demo.mp4, it is a software tutorial"}
+{"id": "T09", "should_load": true, "held_out": false, "request": "What are the most shareable parts of this 2 hour stream? Export them as 9:16"}
+{"id": "T10", "should_load": true, "held_out": true, "request": "extract clips from town-hall.mkv for our instagram and tiktok accounts"}
+{"id": "T11", "should_load": false, "held_out": false, "request": "Convert holiday.mov to mp4 so that it plays on my TV"}
+{"id": "T12", "should_load": false, "held_out": false, "request": "Write a script for a 30 second TikTok about our new coffee mug"}
+{"id": "T13", "should_load": false, "held_out": true, "request": "Transcribe meeting.m4a and give me a summary with action items"}
+{"id": "T14", "should_load": false, "held_out": false, "request": "Make a subtitle file in Spanish for lecture.mp4"}
+{"id": "T15", "should_load": false, "held_out": true, "request": "The audio in my video is too quiet, how do I raise it with ffmpeg?"}
+{"id": "T16", "should_load": false, "held_out": false, "request": "Which hashtags work for YouTube Shorts about gardening?"}
+{"id": "T17", "should_load": false, "held_out": true, "request": "Shorten this blog post to 200 words"}
+{"id": "T18", "should_load": false, "held_out": false, "request": "Join part1.mp4 and part2.mp4 into one file"}
+{"id": "T19", "should_load": false, "held_out": false, "request": "Make me a thumbnail for my YouTube video about bread"}
+{"id": "T20", "should_load": false, "held_out": true, "request": "Find the longest function in this repo and split it into short ones"}

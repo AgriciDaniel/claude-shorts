@@ -1,5 +1,12 @@
 import { OffthreadVideo, useCurrentFrame, useVideoConfig, interpolate } from "remotion";
+import { FRAMED_TOP, FRAME_HEIGHT, FRAME_WIDTH } from "../styles/safeZone";
 import type { Crop, CropKeyframe } from "../types";
+
+/**
+ * A screen recording shows more than a 9:16 crop, so it does not fill the height.
+ * Two pixels less than full is rounding, not a wider crop.
+ */
+export const isFramed = (crop: Crop): boolean => (crop.h * FRAME_WIDTH) / crop.w < FRAME_HEIGHT - 2;
 
 interface VideoFrameProps {
   clipSrc: string;
@@ -34,9 +41,7 @@ export const VideoFrame: React.FC<VideoFrameProps> = ({
   const currentTime = frame / fps;
 
   // Scale factor: how much to scale source so crop.w fills 1080px
-  const outputWidth = 1080;
-  const outputHeight = 1920;
-  const scale = outputWidth / crop.w;
+  const scale = FRAME_WIDTH / crop.w;
 
   // Determine current crop X (animated or static)
   let cropX = crop.x;
@@ -57,19 +62,16 @@ export const VideoFrame: React.FC<VideoFrameProps> = ({
   const translateX = -cropX * scale;
   const translateY = -crop.y * scale;
 
-  // Auto-detect framed layout: video doesn't fill full output height.
-  // Position in content zone (below 200px hook text area) for screen recordings.
-  const hookZone = 200;
-  const topOffset = scaledHeight < outputHeight ? hookZone : 0;
+  const framed = isFramed(crop);
 
   return (
     <div
       style={{
         position: "absolute",
-        top: topOffset,
+        top: framed ? FRAMED_TOP : 0,
         left: 0,
-        width: outputWidth,
-        height: scaledHeight < outputHeight ? scaledHeight : outputHeight,
+        width: FRAME_WIDTH,
+        height: framed ? crop.h * scale : FRAME_HEIGHT,
         overflow: "hidden",
       }}
     >

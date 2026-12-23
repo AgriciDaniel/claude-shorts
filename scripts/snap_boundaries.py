@@ -1,286 +1,245 @@
 #!/usr/bin/env python3
-"""Snap segment boundaries to natural audio cut points.
+"""Move the start and end of each approved segment to a natural cut point.
 
-Takes proposed segment times and the transcript, then adjusts start/end to:
-1. Align with word boundaries (never cut mid-word)
-2. Extend to sentence completion if close (within 3s)
-3. Pad with silence after the last word
-4. Optionally use FFmpeg silencedetect to find natural pauses
+    1. Starts at the beginning of a word, if possible of a sentence.
+    2. Ends at the end of a sentence when one is near (3 seconds), else of a word.
+    3. Leaves a little room on both sides, but never reaches into another word.
+    4. Listens for silence around the cut points and cuts there.
 
 Usage:
-    python3 snap_boundaries.py \
-        --segments /tmp/claude-shorts/approved_segments.json \
-        --transcript /tmp/claude-shorts/transcript.json \
-        --input-video /path/to/source.mp4 \
-        --output /tmp/claude-shorts/snapped_segments.json
+    snap_boundaries.py --run RUN_DIR [--no-silence]
+    snap_boundaries.py --segments approved_segments.json --transcript transcript.json \\
+        --input-video VIDEO --output snapped_segments.json [--no-silence]
 
-Output: Same format as approved_segments.json with adjusted start/end times.
+Writes the same format with new times and a "duration" per segment. A segment
+that would be longer than 180 seconds ends earlier, at a sentence end if one is
+near, and gets "capped": true.
+Exit codes: 0 done, 1 failed or refused (JSON with "error" on stderr), 2 usage.
 """
 import argparse
 import json
-import os
+import re
 import subprocess
 import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import shorts_run  # noqa: E402
+from check_segments import MAX_SEC, check, checked, is_number, probe_video, read_json  # noqa: E402
+from shorts_run import RunError  # noqa: E402
+from transcribe import check_source  # noqa: E402
+
+LEAD, PAD = 0.15, 0.3   # room before the first and after the last word, seconds
+CAP_LOOK_BACK = 20.0    # how far the cap may go back for a sentence end
+SCAN = 2.0              # seconds listened to on each side of a cut point
+SENTENCE_END = re.compile(r"[.?!…。？！؟।][\"'”’»)\]]*$")
 
 
-def load_word_timeline(transcript_path):
-    """Load word-level timestamps from transcript.
-
-    Returns list of {text, start, end} for every word, sorted by start time.
-    """
-    with open(transcript_path) as f:
-        data = json.load(f)
-
-    words = []
-
-    # Use the segments array which has word-level detail
-    for seg in data.get("segments", []):
-        for w in seg.get("words", []):
-            words.append({
-                "text": w["word"].strip(),
-                "start": w["start"],
-                "end": w["end"],
-            })
-
-    # Sort by start time
-    words.sort(key=lambda w: w["start"])
-    return words
+def load_words(data):
+    """Every word as {text, start, end} in seconds, in order."""
+    try:
+        words = [{"text": w["word"].strip(), "start": w["start"], "end": w["end"]}
+                 for seg in data.get("segments", []) for w in seg.get("words") or []]
+        if not words:
+            words = [{"text": c["text"].strip(), "start": c["startMs"] / 1000, "end": c["endMs"] / 1000}
+                     for c in data.get("captions", [])]
+    except (KeyError, TypeError, AttributeError) as exc:
+        raise RunError("The transcript is damaged: a word has no text or no time. Run transcribe.py again") from exc
+    if not words:
+        raise RunError("The transcript has no words with times. Run transcribe.py again")
+    if not all(is_number(w["start"]) and is_number(w["end"]) for w in words):
+        raise RunError("The transcript is damaged: a time is not a number. Run transcribe.py again")
+    return sorted(words, key=lambda w: w["start"])
 
 
-def detect_silences(video_path, min_duration=0.3, noise_threshold=-35):
-    """Find silence regions in the audio track using FFmpeg silencedetect.
+def ends_sentence(word):
+    return bool(SENTENCE_END.search(word["text"]))
 
-    Returns list of {start, end} for each silence region.
-    """
-    cmd = [
-        "ffmpeg", "-i", video_path,
-        "-af", f"silencedetect=noise={noise_threshold}dB:d={min_duration}",
-        "-f", "null", "-"
-    ]
-    result = subprocess.run(cmd, capture_output=True, text=True, timeout=120)
-    stderr = result.stderr
 
-    silences = []
-    current_start = None
-
-    for line in stderr.split("\n"):
-        if "silence_start:" in line:
-            try:
-                current_start = float(line.split("silence_start:")[1].strip().split()[0])
-            except (IndexError, ValueError):
-                pass
-        elif "silence_end:" in line and current_start is not None:
-            try:
-                parts = line.split("silence_end:")[1].strip().split()
-                end = float(parts[0])
-                silences.append({"start": current_start, "end": end})
-                current_start = None
-            except (IndexError, ValueError):
-                pass
-
+def detect_silences(video, start, length, min_duration=0.3, noise=-35):
+    """Silences between start and start + length, in the time of the whole video."""
+    # -vn: the picture is not needed, and decoding it takes minutes on a long video.
+    result = subprocess.run(
+        ["ffmpeg", "-nostdin", "-hide_banner", "-ss", f"{start:.3f}", "-t", f"{length:.3f}", "-i", str(video), "-vn",
+         "-map", "0:a:0", "-af", f"silencedetect=noise={noise}dB:d={min_duration}", "-f", "null", "-"],
+        capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=20 + 2 * length)
+    if result.returncode != 0:
+        raise RunError((result.stderr.strip().splitlines() or ["ffmpeg stopped"])[-1])
+    silences, begin = [], None
+    for name, value in re.findall(r"silence_(start|end): *(-?[\d.]+)", result.stderr):
+        if name == "start":
+            begin = max(0.0, float(value))
+        elif begin is not None:
+            silences.append((start + begin, start + float(value)))
+            begin = None
+    if begin is not None:
+        silences.append((start + begin, start + length))
     return silences
 
 
-def find_nearest_silence(silences, target_time, search_window=2.0):
-    """Find the silence region closest to target_time within search_window.
-
-    Returns the midpoint of the nearest silence, or None if no silence nearby.
-    """
-    best = None
-    best_dist = float("inf")
-
-    for s in silences:
-        mid = (s["start"] + s["end"]) / 2
-        dist = abs(mid - target_time)
-        if dist < search_window and dist < best_dist:
-            best = mid
-            best_dist = dist
-
-    return best
+def first_word(words, wanted, window=1.5):
+    """Number of the word to start with: a sentence start near the wanted time, else the nearest word."""
+    near = [i for i, w in enumerate(words) if abs(w["start"] - wanted) <= window]
+    sentences = [i for i in near if i == 0 or ends_sentence(words[i - 1])]
+    return min(sentences or near, key=lambda i: abs(words[i]["start"] - wanted), default=None)
 
 
-def snap_start(words, proposed_start, search_window=1.5):
-    """Snap start time to the beginning of the nearest word.
-
-    Looks for a word that starts near proposed_start.
-    Prefers snapping to a sentence start (after punctuation) if one is nearby.
-    """
-    # Find words near the proposed start
-    candidates = []
-    for i, w in enumerate(words):
-        if abs(w["start"] - proposed_start) <= search_window:
-            candidates.append((i, w))
-
-    if not candidates:
-        return proposed_start
-
-    # Check if any candidate is a sentence start (previous word ends with . ? !)
-    sentence_starts = []
-    for idx, w in candidates:
-        if idx == 0:
-            sentence_starts.append((idx, w))
-        elif words[idx - 1]["text"].rstrip()[-1:] in ".?!":
-            sentence_starts.append((idx, w))
-
-    # Prefer sentence start if available and within window
-    if sentence_starts:
-        # Pick the one closest to proposed start
-        best_idx, best_w = min(sentence_starts, key=lambda x: abs(x[1]["start"] - proposed_start))
-        return best_w["start"]
-
-    # Otherwise, snap to nearest word start
-    best_idx, best_w = min(candidates, key=lambda x: abs(x[1]["start"] - proposed_start))
-    return best_w["start"]
-
-
-def snap_end(words, proposed_end, search_window=3.0, pad_ms=300):
-    """Snap end time to after the last complete sentence.
-
-    Extends to the next sentence boundary (. ? !) if within search_window.
-    Adds pad_ms of silence after the last word.
-    """
-    pad = pad_ms / 1000.0
-
-    # Find the last word that ends at or before proposed_end
-    last_word_idx = None
-    for i, w in enumerate(words):
-        if w["end"] <= proposed_end + 0.2:  # small tolerance for timestamp imprecision
-            last_word_idx = i
-
-    if last_word_idx is None:
-        return proposed_end
-
-    # Check if the last word ends a sentence
-    last_word = words[last_word_idx]
-    if last_word["text"].rstrip()[-1:] in ".?!":
-        return last_word["end"] + pad
-
-    # Look forward for the next sentence-ending word within search_window
-    for i in range(last_word_idx + 1, len(words)):
-        w = words[i]
-        if w["start"] > proposed_end + search_window:
+def last_word(words, wanted, window=3.0):
+    """Number of the word to end with: the end of a sentence that is near, else the nearest word."""
+    last = max((i for i, w in enumerate(words) if w["end"] <= wanted + 0.2), default=None)
+    if last is None:
+        return None
+    for i in range(last, len(words)):
+        if i > last and words[i]["end"] > wanted + window:
             break
-        if w["text"].rstrip()[-1:] in ".?!":
-            return w["end"] + pad
-
-    # No sentence boundary found nearby — snap to nearest word end
-    # Find the word whose end is closest to proposed_end
-    candidates = []
-    for i, w in enumerate(words):
-        if abs(w["end"] - proposed_end) <= 1.0:
-            candidates.append(w)
-
-    if candidates:
-        best = min(candidates, key=lambda w: abs(w["end"] - proposed_end))
-        return best["end"] + pad
-
-    return proposed_end
+        if ends_sentence(words[i]):
+            return i
+    near = [i for i, w in enumerate(words) if abs(w["end"] - wanted) <= 1.0]
+    return min(near, key=lambda i: abs(words[i]["end"] - wanted), default=None)
 
 
-def snap_segment(words, silences, seg, video_duration):
-    """Snap a single segment's boundaries.
+def start_before(words, i, silences):
+    """A cut between the word before and word i, in the silence if there is one."""
+    word = words[i]["start"]
+    floor = max((w["end"] for w in words[:i]), default=0.0)
+    cut = word - LEAD
+    quiet = [s for s in silences if s[0] < word and s[1] > max(floor, word - 1.0)]
+    if quiet:
+        cut = max(sum(quiet[-1]) / 2, quiet[-1][1] - LEAD)
+    return max(0.0, min(word, max(floor, cut)))
 
-    Returns adjusted (start, end) tuple.
-    """
-    proposed_start = seg["start"]
-    proposed_end = seg["end"]
 
-    # Step 1: Snap to word boundaries
-    new_start = snap_start(words, proposed_start)
-    new_end = snap_end(words, proposed_end)
+def end_after(words, i, silences, duration):
+    """A cut between word i and the word after it, in the silence if there is one."""
+    word = words[i]["end"]
+    ceiling = words[i + 1]["start"] if i + 1 < len(words) else duration
+    cut = word + PAD
+    quiet = [s for s in silences if s[1] > word and s[0] < min(ceiling, word + 1.0)]
+    if quiet:
+        cut = min(sum(quiet[0]) / 2, quiet[0][0] + PAD)
+    return min(duration, max(word, min(ceiling, cut)))
 
-    # Step 2: If we have silence data, try to cut at silence points
-    if silences:
-        # For start: prefer cutting at a silence just before the first word
-        silence_start = find_nearest_silence(silences, new_start, search_window=1.5)
-        if silence_start is not None and silence_start <= new_start:
-            new_start = silence_start
 
-        # For end: prefer cutting at a silence just after the last word
-        silence_end = find_nearest_silence(silences, new_end, search_window=2.0)
-        if silence_end is not None and silence_end >= new_end - 0.5:
-            new_end = silence_end
+def snap_segment(words, silences, seg, duration):
+    """Return (start, end, capped) for one segment."""
+    chosen_start, chosen_end = seg["start"], min(seg["end"], duration)
+    # A segment that the person chose to be short stays short.
+    minimum = 5.0 if seg["end"] - seg["start"] >= 5.0 else 3.0
 
-    # Clamp to video duration
-    new_start = max(0.0, new_start)
-    new_end = min(video_duration, new_end)
+    first, last = first_word(words, chosen_start), last_word(words, chosen_end)
+    start = round(chosen_start if first is None else start_before(words, first, silences), 3)
+    if last is None or words[last]["end"] <= start:
+        last, end = None, chosen_end
+    else:
+        end = end_after(words, last, silences, duration)
 
-    # Ensure minimum duration (5s) and maximum (60s)
-    if new_end - new_start < 5.0:
-        new_end = min(new_start + 5.0, video_duration)
-    if new_end - new_start > 60.0:
-        new_end = new_start + 60.0
+    if end - start < minimum:
+        later = next((i for i, w in enumerate(words) if w["end"] >= start + minimum), None)
+        if later is None or words[later]["start"] >= start + minimum:
+            end = min(duration, start + minimum)
+        else:
+            end = end_after(words, later, silences, duration)
+        if end - start < minimum:   # the video ends here, so begin earlier
+            earlier = max((i for i, w in enumerate(words) if w["start"] <= end - minimum), default=None)
+            start = round(max(0.0, end - minimum) if earlier is None else start_before(words, earlier, silences), 3)
 
-    return round(new_start, 3), round(new_end, 3)
+    capped = end - start > MAX_SEC
+    if capped:
+        limit = start + MAX_SEC
+        fits = [i for i, w in enumerate(words) if start + minimum <= w["end"] <= limit]
+        sentences = [i for i in fits if ends_sentence(words[i]) and words[i]["end"] >= limit - CAP_LOOK_BACK]
+        end = min(limit, end_after(words, (sentences or fits)[-1], silences, duration)) if fits else limit
+    return start, round(end, 3), capped
+
+
+def scan_around(video, words, segments, duration):
+    """Silences around the cut points only, and how that went."""
+    silences = set()
+    try:
+        for seg in segments:
+            for point in snap_segment(words, [], seg, duration)[:2]:
+                begin = max(0.0, point - SCAN)
+                silences.update(detect_silences(video, begin, min(duration, point + SCAN) - begin))
+    except subprocess.TimeoutExpired:
+        return [], "failed: ffmpeg took too long. The cuts follow the word times instead"
+    except (RunError, OSError) as exc:
+        return [], f"failed: {str(exc)[:200]}. The cuts follow the word times instead"
+    return sorted(silences), "ok"
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Snap segment boundaries to audio")
-    parser.add_argument("--segments", required=True, help="Approved segments JSON")
-    parser.add_argument("--transcript", required=True, help="Transcript JSON")
-    parser.add_argument("--input-video", required=True, help="Source video for silence detection")
-    parser.add_argument("--output", required=True, help="Output snapped segments JSON")
-    parser.add_argument("--no-silence", action="store_true",
-                        help="Skip silence detection (word-boundary snapping only)")
-
+    shorts_run.utf8_output()
+    parser = argparse.ArgumentParser(description="Move the start and end of each segment to a natural cut point.")
+    parser.add_argument("--run", metavar="RUN_DIR", help="run folder; fills in all paths")
+    parser.add_argument("--segments", help="approved segments JSON (without --run)")
+    parser.add_argument("--transcript", help="transcript JSON (without --run)")
+    parser.add_argument("--input-video", help="source video (without --run)")
+    parser.add_argument("--output", help="JSON file to write (without --run)")
+    parser.add_argument("--no-silence", action="store_true", help="use the word times only, do not listen for silence")
     args = parser.parse_args()
+    explicit = (args.segments, args.transcript, args.input_video, args.output)
+    if args.run and any(explicit):
+        parser.error("--run already knows all paths. Leave out the others")
+    if not args.run and not all(explicit):
+        parser.error("give --run RUN_DIR, or all of --segments, --transcript, --input-video and --output")
 
-    # Load data
-    words = load_word_timeline(args.transcript)
-    if not words:
-        print(json.dumps({"error": "No word-level timestamps found in transcript"}))
-        sys.exit(1)
+    try:
+        if args.run:
+            run = shorts_run.Run(args.run)
+            video = run.check_input()
+            segments_file, transcript, output = (run.path(n) for n in ("approved", "transcript", "snapped"))
+        else:
+            segments_file, transcript = args.segments, args.transcript
+            video = Path(args.input_video).expanduser().resolve()
+            output = shorts_run.claim_output(args.output, "snap_boundaries.py", [segments_file, transcript, video])
+        duration = probe_video(video)["duration"]
+        data = read_json(segments_file, "segments file")
+        warnings = checked(data, duration, complete=bool(args.run))
+        spoken = read_json(transcript, "transcript")
+        if args.run:
+            check_source(spoken, run)
+        words = load_words(spoken)
 
-    with open(args.segments) as f:
-        segments_data = json.load(f)
+        silences, scan = [], "skipped"
+        if not args.no_silence:
+            silences, scan = scan_around(video, words, data["segments"], duration)
 
-    # Get video duration
-    result = subprocess.run(
-        ["ffprobe", "-v", "quiet", "-show_entries", "format=duration",
-         "-of", "csv=p=0", args.input_video],
-        capture_output=True, text=True
-    )
-    video_duration = float(result.stdout.strip())
+        adjustments = []
+        for seg in data["segments"]:
+            old_start, old_end = seg["start"], seg["end"]
+            start, end, capped = snap_segment(words, silences, seg, duration)
+            seg.pop("capped", None)
+            seg.update(start=start, end=end, duration=round(end - start, 3))
+            change = {
+                "id": seg["id"],
+                "old": f"{old_start:.1f}-{old_end:.1f}",
+                "new": f"{start:.3f}-{end:.3f}",
+                "delta_start": f"{(start - old_start) * 1000:+.0f}ms",
+                "delta_end": f"{(end - old_end) * 1000:+.0f}ms",
+            }
+            if capped:
+                seg["capped"] = True
+                change.update(capped=True, dropped_sec=round(max(0.0, old_end - end), 1))
+            adjustments.append(change)
 
-    # Detect silences (unless disabled)
-    silences = []
-    if not args.no_silence:
-        silences = detect_silences(args.input_video)
-
-    # Snap each segment
-    adjustments = []
-    for seg in segments_data["segments"]:
-        old_start = seg["start"]
-        old_end = seg["end"]
-
-        new_start, new_end = snap_segment(words, silences, seg, video_duration)
-
-        seg["start"] = new_start
-        seg["end"] = new_end
-        seg["duration"] = round(new_end - new_start, 3)
-
-        adj = {
-            "id": seg.get("id", "?"),
-            "old": f"{old_start:.1f}-{old_end:.1f}",
-            "new": f"{new_start:.3f}-{new_end:.3f}",
-            "delta_start": f"{(new_start - old_start)*1000:+.0f}ms",
-            "delta_end": f"{(new_end - old_end)*1000:+.0f}ms",
-        }
-        adjustments.append(adj)
-
-    # Write output
-    os.makedirs(os.path.dirname(os.path.abspath(args.output)), exist_ok=True)
-    with open(args.output, "w") as f:
-        json.dump(segments_data, f, indent=2)
-
-    # Print summary
-    print(json.dumps({
-        "action": "snap_boundaries",
-        "segments_processed": len(adjustments),
-        "silences_detected": len(silences),
-        "word_count": len(words),
-        "adjustments": adjustments,
-    }, indent=2))
+        # Snapping can push a segment over a minute or into its neighbour.
+        warnings += [w for w in check(data, None, complete=False)[1] if w not in warnings]
+        output.parent.mkdir(parents=True, exist_ok=True)
+        shorts_run.save_result(output, "snap_boundaries.py", data)
+        print(json.dumps({
+            "action": "snap_boundaries",
+            "output": str(output),
+            "segments_processed": len(adjustments),
+            "silence_scan": scan,
+            "silences_detected": len(silences),
+            "word_count": len(words),
+            "warnings": warnings,
+            "adjustments": adjustments,
+        }, indent=2, ensure_ascii=False))
+    except RunError as exc:
+        shorts_run.fail(exc)
+    except OSError as exc:
+        shorts_run.fail(f"Cannot write the segments: {exc}. Check the folder and the free space")
 
 
 if __name__ == "__main__":

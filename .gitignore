@@ -37,6 +37,9 @@ Thumbs.db
 .idea/
 *.code-workspace
 
+# Results of claude plugin eval
+evals/results/
+
 # Temporary / intermediate files
 *.wav
 *.tmp

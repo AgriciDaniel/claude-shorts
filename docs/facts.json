@@ -1,0 +1,362 @@
+{
+  "about": "Facts from outside that this skill relies on. ci/check_facts.py lists the ones that are due, and a weekly workflow opens an issue. opened is the day somebody read the source for this file, null when a robot check stopped it. Check again after 90 days for platform limits and prices, 60 for versions, 180 for the rest.",
+  "facts": [
+    {
+      "id": "youtube-shorts-length",
+      "fact": "Longest YouTube Short",
+      "value": "3 minutes",
+      "used_in": [
+        "references/platform-specs.md",
+        "scripts/check_segments.py",
+        "scripts/validate.sh"
+      ],
+      "source": "https://support.google.com/youtube/answer/15424877",
+      "source_date": "none on page",
+      "opened": null,
+      "recheck_by": "2027-03-22",
+      "note": "Not opened for this ledger: Google answered with a robot check. The audit opened the page on 2026-12-22. A person with a browser must open it again. Quoted by the audit: \"You can now create YouTube Shorts up to three minutes in length.\""
+    },
+    {
+      "id": "youtube-claimed-music",
+      "fact": "What happens to a Short over one minute with a copyright claim",
+      "value": "Blocked globally on YouTube",
+      "used_in": [
+        "references/platform-specs.md",
+        "scripts/check_segments.py"
+      ],
+      "source": "https://support.google.com/youtube/answer/15424877",
+      "source_date": "none on page",
+      "opened": null,
+      "recheck_by": "2027-03-22",
+      "note": "Not opened for this ledger: Google answered with a robot check. The audit opened the page on 2026-12-22. A person with a browser must open it again. Quoted by the audit: \"Any Short that is over one minute in duration with an active copyright claim of any type, including manual claims, will be blocked globally on YouTube.\""
+    },
+    {
+      "id": "youtube-file-size",
+      "fact": "Largest upload to YouTube",
+      "value": "256 GB or 12 hours, whichever is less",
+      "used_in": [
+        "references/platform-specs.md",
+        "scripts/validate.sh"
+      ],
+      "source": "https://support.google.com/youtube/answer/71673",
+      "source_date": "none on page",
+      "opened": null,
+      "recheck_by": "2027-03-22",
+      "note": "Not opened for this ledger: Google answered with a robot check. The audit opened the page on 2026-12-22. A person with a browser must open it again. "
+    },
+    {
+      "id": "youtube-encoding",
+      "fact": "YouTube advice for 1080p uploads",
+      "value": "8 Mbps at 24 to 30 fps, same frame rate as recorded, files without a color tag are read as BT.709",
+      "used_in": [
+        "references/platform-specs.md",
+        "remotion/render.mjs",
+        "scripts/export.sh",
+        "remotion/src/frameRate.ts"
+      ],
+      "source": "https://support.google.com/youtube/answer/1722171",
+      "source_date": "none on page",
+      "opened": null,
+      "recheck_by": "2027-03-22",
+      "note": "Not opened for this ledger: Google answered with a robot check. The audit opened the page on 2026-12-22. A person with a browser must open it again. "
+    },
+    {
+      "id": "tiktok-video-limits",
+      "fact": "TikTok posting API limits for a video",
+      "value": "Up to 10 minutes (every creator can post 3 minutes, some 5 or 10), 4 GB, 23 to 60 fps",
+      "used_in": [
+        "references/platform-specs.md",
+        "scripts/check_segments.py",
+        "scripts/validate.sh",
+        "remotion/src/frameRate.ts"
+      ],
+      "source": "https://developers.tiktok.com/doc/content-posting-api-media-requirements",
+      "source_date": "2026-12-16",
+      "opened": "2026-12-22",
+      "recheck_by": "2027-03-22",
+      "note": "The page now moves on to developers.tiktok.com/docs/en/content-posting-api-media-requirements."
+    },
+    {
+      "id": "tiktok-rewards-length",
+      "fact": "Shortest video that can earn in the TikTok Creator Rewards Program",
+      "value": "One minute",
+      "used_in": [
+        "references/platform-specs.md"
+      ],
+      "source": "https://www.tiktok.com/legal/page/global/tiktok-creator-rewards-program-eea/en",
+      "source_date": "2025-04",
+      "opened": "2026-12-22",
+      "recheck_by": "2027-03-22",
+      "note": "These are the terms for the European Economic Area. Other regions were not checked."
+    },
+    {
+      "id": "instagram-reels-recommended-length",
+      "fact": "Longest Reel that Instagram recommends to people who do not follow the account",
+      "value": "3 minutes",
+      "used_in": [
+        "references/platform-specs.md",
+        "scripts/check_segments.py"
+      ],
+      "source": "https://creators.instagram.com/faq",
+      "source_date": "none on page",
+      "opened": "2026-12-22",
+      "recheck_by": "2027-03-22",
+      "note": "The page also says: \"Upload the highest resolution possible.\""
+    },
+    {
+      "id": "instagram-reels-api-limits",
+      "fact": "Instagram API limits for a Reel",
+      "value": "3 seconds to 15 minutes, 300 MB, 25 Mbps, 23 to 60 fps, no edit lists",
+      "used_in": [
+        "references/platform-specs.md",
+        "scripts/check_segments.py",
+        "scripts/validate.sh",
+        "scripts/export.sh",
+        "remotion/src/frameRate.ts"
+      ],
+      "source": "https://developers.facebook.com/documentation/instagram-platform/instagram-graph-api/reference/ig-user/media",
+      "source_date": "2026-09-28",
+      "opened": "2026-12-22",
+      "recheck_by": "2027-03-22",
+      "note": "The file size and edit list rules matter only for posting through the API. Stories on the same page have other limits."
+    },
+    {
+      "id": "youtube-safe-zone",
+      "fact": "Part of a 1080x1920 video that Google asks advertisers to keep free",
+      "value": "288 px top, 672 px bottom, 192 px right, 48 px left",
+      "used_in": [
+        "references/platform-specs.md",
+        "remotion/src/styles/safeZone.ts"
+      ],
+      "source": "https://support.google.com/google-ads/answer/9128498",
+      "source_date": "none on page",
+      "opened": null,
+      "recheck_by": "2027-03-22",
+      "note": "Not opened for this ledger: Google answered with a robot check. The audit opened the page on 2026-12-22. A person with a browser must open it again. The numbers are for ads and are labels in a picture. Normal videos may have less covered."
+    },
+    {
+      "id": "instagram-safe-zone",
+      "fact": "Part of a Reel that Meta asks advertisers to keep free",
+      "value": "14 percent top, 35 percent bottom, 6 percent on each side (269, 672 and 65 px of 1080x1920)",
+      "used_in": [
+        "references/platform-specs.md",
+        "remotion/src/styles/safeZone.ts"
+      ],
+      "source": "https://www.facebook.com/business/ads-guide/update/video/instagram-reels",
+      "source_date": "none on page",
+      "opened": "2026-12-22",
+      "recheck_by": "2027-03-22",
+      "note": "The numbers are for ads; the pixels are our own sum. The 35 percent is also on https://developers.facebook.com/documentation/ads-commerce/marketing-api/creative/reels-ads (updated 2026-05-05)."
+    },
+    {
+      "id": "remotion-license",
+      "fact": "Who may use Remotion for free",
+      "value": "People and companies of up to 3 people. Others need a company license: Automators $0.01 per render with a minimum of $100 a month, Creators $25 per seat and month",
+      "used_in": [
+        "README.md",
+        "SKILL.md"
+      ],
+      "source": "https://www.remotion.dev/docs/license/pricing",
+      "source_date": "none on page",
+      "opened": "2026-12-22",
+      "recheck_by": "2027-03-22",
+      "note": "A free license does not cover a company of 4 or more, even when it renders on its own computer."
+    },
+    {
+      "id": "remotion-5-license",
+      "fact": "What Remotion 5.0 changes in the license",
+      "value": "Contractors and founders count as people of the company, and Automators must set up usage reporting",
+      "used_in": [
+        "remotion/package.json"
+      ],
+      "source": "https://www.remotion.dev/docs/license/5-0-changes",
+      "source_date": "2026-12-22",
+      "opened": "2026-12-22",
+      "recheck_by": "2027-03-22",
+      "note": "Stay on 4.x until the maintainer has decided about 5.0."
+    },
+    {
+      "id": "remotion-version",
+      "fact": "Newest Remotion release",
+      "value": "4.0.551",
+      "used_in": [
+        "remotion/package.json",
+        "remotion/package-lock.json"
+      ],
+      "source": "https://registry.npmjs.org/remotion/latest",
+      "source_date": "none on page",
+      "opened": "2026-12-22",
+      "recheck_by": "2027-02-20",
+      "note": "4.0.423 put the sound 43 ms late and wrote an unwanted color profile; the audit measured both."
+    },
+    {
+      "id": "remotion-equal-versions",
+      "fact": "Remotion packages must all have the same version",
+      "value": "A caret range does not ensure it, exact versions do",
+      "used_in": [
+        "remotion/package.json",
+        ".github/dependabot.yml"
+      ],
+      "source": "https://www.remotion.dev/docs/version-mismatch",
+      "source_date": "none on page",
+      "opened": "2026-12-22",
+      "recheck_by": "2027-06-20",
+      "note": ""
+    },
+    {
+      "id": "remotion-color",
+      "fact": "Default color space of a Remotion render",
+      "value": "\"default\" in 4.x, \"bt709\" from 5.0",
+      "used_in": [
+        "remotion/render.mjs"
+      ],
+      "source": "https://www.remotion.dev/docs/renderer/render-media",
+      "source_date": "none on page",
+      "opened": "2026-12-22",
+      "recheck_by": "2027-06-20",
+      "note": "So we set bt709 ourselves."
+    },
+    {
+      "id": "remotion-linux",
+      "fact": "What Chrome for Remotion needs on Linux",
+      "value": "glibc 2.35 or later and some shared libraries",
+      "used_in": [
+        "setup.sh"
+      ],
+      "source": "https://www.remotion.dev/docs/miscellaneous/linux-dependencies",
+      "source_date": "2026-12-22",
+      "opened": "2026-12-22",
+      "recheck_by": "2027-06-20",
+      "note": "Ubuntu 22.04 is new enough. The page lists the packages for each system."
+    },
+    {
+      "id": "remotion-chrome",
+      "fact": "When Remotion downloads its Chrome",
+      "value": "At the first render, not during npm install; npx remotion browser ensure does it earlier",
+      "used_in": [
+        "setup.sh",
+        "scripts/installer.py"
+      ],
+      "source": "https://www.remotion.dev/docs/miscellaneous/chrome-headless-shell",
+      "source_date": "none on page",
+      "opened": "2026-12-22",
+      "recheck_by": "2027-06-20",
+      "note": ""
+    },
+    {
+      "id": "whisper-small-gpu",
+      "fact": "Memory that faster-whisper needs for a large model",
+      "value": "large-v2 with int8: 2926 MB on the graphics card, with float16: 4525 MB",
+      "used_in": [
+        "scripts/transcribe.py",
+        "SKILL.md"
+      ],
+      "source": "https://github.com/SYSTRAN/faster-whisper",
+      "source_date": "none on page",
+      "opened": "2026-12-22",
+      "recheck_by": "2027-06-20",
+      "note": "Measured by the project on an RTX 3070 Ti. Read from README.md on the master branch."
+    },
+    {
+      "id": "whisper-turbo",
+      "fact": "What large-v3-turbo is",
+      "value": "large-v3 with 4 decoding layers in place of 32: much faster, slightly less exact",
+      "used_in": [
+        "scripts/transcribe.py",
+        "SKILL.md"
+      ],
+      "source": "https://huggingface.co/openai/whisper-large-v3-turbo",
+      "source_date": "none on page",
+      "opened": "2026-12-22",
+      "recheck_by": "2027-06-20",
+      "note": ""
+    },
+    {
+      "id": "faster-whisper-version",
+      "fact": "Newest faster-whisper release",
+      "value": "1.2.1",
+      "used_in": [
+        "requirements.txt",
+        "requirements.lock"
+      ],
+      "source": "https://pypi.org/pypi/faster-whisper/json",
+      "source_date": "2025-10-31",
+      "opened": "2026-12-22",
+      "recheck_by": "2027-02-20",
+      "note": "It asks for av>=11 without an upper limit."
+    },
+    {
+      "id": "pyav-19",
+      "fact": "PyAV version that breaks faster-whisper 1.2.1",
+      "value": "19: it removed the option metadata_errors, which faster-whisper uses to open audio",
+      "used_in": [
+        "requirements.txt",
+        "requirements.lock",
+        "tests/test_pyav.py"
+      ],
+      "source": "https://pypi.org/pypi/av/json",
+      "source_date": "2026-12-12",
+      "opened": "2026-12-22",
+      "recheck_by": "2027-02-20",
+      "note": "Read in the published packages on 2026-12-22: the option is in 18.1.1 and gone in 19.1.0. When faster-whisper has a new release, look if the limit av<19 can go."
+    },
+    {
+      "id": "onnxruntime-python-315",
+      "fact": "Python versions that onnxruntime has builds for",
+      "value": "3.11 to 3.14 in 1.32.0, none for 3.15",
+      "used_in": [
+        "setup.sh",
+        "requirements.txt",
+        "README.md"
+      ],
+      "source": "https://pypi.org/pypi/onnxruntime/json",
+      "source_date": "2026-11-13",
+      "opened": "2026-12-22",
+      "recheck_by": "2027-02-20",
+      "note": "This is what keeps the skill from Python 3.15; ctranslate2 4.9.4 already has builds for it. When onnxruntime has a cp315 file, raise LAST in setup.sh and add 3.15 to CI. Python 3.10 uses the older 1.23.2."
+    },
+    {
+      "id": "ctranslate2-cuda",
+      "fact": "NVIDIA libraries that ctranslate2 needs",
+      "value": "cuBLAS for CUDA 12 and cuDNN 9 for CUDA 12",
+      "used_in": [
+        "requirements-gpu.txt",
+        "requirements-gpu.lock"
+      ],
+      "source": "https://github.com/SYSTRAN/faster-whisper",
+      "source_date": "none on page",
+      "opened": "2026-12-22",
+      "recheck_by": "2027-02-20",
+      "note": "Do not move to CUDA 13 packages. https://opennmt.net/CTranslate2/installation.html confirms CUDA 12.x but still names cuDNN 8, so the two pages disagree about cuDNN."
+    },
+    {
+      "id": "node-support",
+      "fact": "Node.js versions with security updates",
+      "value": "22 (until 2027-04-30), 24 (until 2028-04-30) and 26 (until 2029-04-30)",
+      "used_in": [
+        "setup.sh",
+        "install.sh",
+        "README.md"
+      ],
+      "source": "https://raw.githubusercontent.com/nodejs/Release/main/schedule.json",
+      "source_date": "none on page",
+      "opened": "2026-12-22",
+      "recheck_by": "2027-06-20",
+      "note": "18 ended on 2025-04-30 and 20 on 2026-04-30. Raise the minimum to 24 when 22 ends."
+    },
+    {
+      "id": "yunet-model",
+      "fact": "Source and license of the face detection model",
+      "value": "opencv_zoo, commit eb9f4f2d4b79b58e5513b5d25d5f0243a8357bf4, MIT License",
+      "used_in": [
+        "models/README.md",
+        "scripts/face_detector.py"
+      ],
+      "source": "https://github.com/opencv/opencv_zoo/tree/main/models/face_detection_yunet",
+      "source_date": "2026-08-12",
+      "opened": "2026-12-22",
+      "recheck_by": "2027-06-20",
+      "note": "The date is the last commit in that folder. The newer 2026may file is made for OpenCV 5.x."
+    }
+  ]
+}

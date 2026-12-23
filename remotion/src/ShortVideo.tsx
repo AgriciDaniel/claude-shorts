@@ -1,9 +1,9 @@
 import { AbsoluteFill } from "remotion";
-import { VideoFrame } from "./components/VideoFrame";
+import { isFramed, VideoFrame } from "./components/VideoFrame";
 import { Captions } from "./components/Captions";
 import { HookOverlay } from "./components/HookOverlay";
 import { ProgressBar } from "./components/ProgressBar";
-import { fontFaceCSS } from "./styles/fonts";
+import { fontFaceCSS, useFontsReady } from "./styles/fonts";
 import type { ShortVideoProps } from "./types";
 
 export const ShortVideo: React.FC<ShortVideoProps> = ({
@@ -19,6 +19,8 @@ export const ShortVideo: React.FC<ShortVideoProps> = ({
   showProgressBar,
   durationInSeconds,
 }) => {
+  const fontsReady = useFontsReady();
+
   return (
     <AbsoluteFill style={{ backgroundColor: "black" }}>
       {/* Load custom fonts for captions and hook overlay */}
@@ -34,11 +36,11 @@ export const ShortVideo: React.FC<ShortVideoProps> = ({
       />
 
       {/* Animated captions */}
-      <Captions captions={captions} style={captionStyle} />
+      {fontsReady && <Captions captions={captions} style={captionStyle} />}
 
       {/* Hook text overlay (first 3.5 seconds) */}
-      {(hookLine1 || hookLine2) && (
-        <HookOverlay line1={hookLine1 ?? ""} line2={hookLine2 ?? ""} />
+      {fontsReady && (hookLine1 || hookLine2) && (
+        <HookOverlay line1={hookLine1 ?? ""} line2={hookLine2 ?? ""} plate={isFramed(crop)} />
       )}
 
       {/* Progress bar at bottom */}

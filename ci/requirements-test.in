@@ -1,0 +1,5 @@
+# What the tests need beside requirements.lock. Only tests/test_approval_gate.py uses pytest.
+# Make requirements-test.txt again after a change here or in requirements.lock:
+#   uv pip compile ci/requirements-test.in -c requirements.lock --universal --python-version 3.10 \
+#     --only-binary :all: --generate-hashes --no-annotate --custom-compile-command "see ci/requirements-test.in" -o ci/requirements-test.txt
+pytest>=9.2,<10

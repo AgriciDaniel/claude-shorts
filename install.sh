@@ -1,47 +1,35 @@
 #!/usr/bin/env bash
-# Install claude-shorts skill to ~/.claude/skills/
+# Install or update the shorts skill in Claude's folder.
+# Usage: bash install.sh
+#
+# Goes to ~/.claude/skills/shorts, or to CLAUDE_CONFIG_DIR/skills/shorts if that is set.
+# Files you changed are saved in shorts-backups there; files you added are not touched.
+# Exit codes: 0 done, 1 failed or refused, 2 usage.
 set -euo pipefail
 
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-SKILL_DIR="$HOME/.claude/skills/shorts"
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
-echo "=== Installing shorts skill ==="
+if [ $# -gt 0 ]; then
+    echo "Usage: bash install.sh   (installs or updates the shorts skill)"
+    case "$1" in -h|--help) exit 0 ;; *) exit 2 ;; esac
+fi
 
-# Create skill directory
-mkdir -p "$SKILL_DIR"
-mkdir -p "$SKILL_DIR/scripts"
-mkdir -p "$SKILL_DIR/references"
-mkdir -p "$SKILL_DIR/remotion"
-
-# Copy SKILL.md (the skill definition)
-cp "$SCRIPT_DIR/SKILL.md" "$SKILL_DIR/SKILL.md"
-
-# Copy scripts
-for f in "$SCRIPT_DIR"/scripts/*.sh "$SCRIPT_DIR"/scripts/*.py; do
-    [ -f "$f" ] && cp "$f" "$SKILL_DIR/scripts/"
+# The installed copy needs its own Remotion packages, so check before copying
+for tool in node npm; do
+    if ! command -v "$tool" &>/dev/null; then
+        echo "ERROR: $tool not found. Install Node.js 24 (22 or newer works, it includes npm), then run: bash install.sh" >&2
+        exit 1
+    fi
 done
+if ! command -v python3 &>/dev/null || ! python3 -I -c 'import sys; sys.exit(sys.version_info < (3, 9))'; then
+    echo "ERROR: Python 3.9 or newer not found. Install it, then run: bash install.sh" >&2
+    exit 1
+fi
 
-# Make scripts executable
-chmod +x "$SKILL_DIR"/scripts/*.sh 2>/dev/null || true
-chmod +x "$SKILL_DIR"/scripts/*.py 2>/dev/null || true
+CONFIG="${CLAUDE_CONFIG_DIR:-$HOME/.claude}"
+python3 -I "$HERE/scripts/installer.py" install --config-dir "$CONFIG"
 
-# Copy references
-for f in "$SCRIPT_DIR"/references/*.md; do
-    [ -f "$f" ] && cp "$f" "$SKILL_DIR/references/"
-done
-
-# Copy Remotion project (excluding node_modules)
-rsync -a --exclude='node_modules' --exclude='.remotion' \
-    "$SCRIPT_DIR/remotion/" "$SKILL_DIR/remotion/"
-
-echo ""
-echo "Installed to: $SKILL_DIR"
-echo ""
-echo "Files copied:"
-find "$SKILL_DIR" -type f | sort | while read -r f; do
-    echo "  ${f#$SKILL_DIR/}"
-done
 echo ""
 echo "Next steps:"
-echo "  1. Run 'bash setup.sh' to install dependencies (if not done)"
-echo "  2. Use /shorts in Claude Code to start the interactive pipeline"
+echo "  1. Install the Python side, if you have not yet: bash \"$CONFIG/skills/shorts/setup.sh\""
+echo "  2. Restart Claude Code and use /shorts"

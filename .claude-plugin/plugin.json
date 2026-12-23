@@ -1,8 +1,22 @@
 {
   "name": "shorts",
-  "version": "1.1.0",
-  "description": "Interactive longform-to-shortform video creator. Extracts viral-ready short clips from long videos with Remotion-rendered animated captions, AI segment scoring, and platform-optimized exports for YouTube Shorts, TikTok, and Instagram Reels.",
-  "author": "AgriciDaniel",
+  "version": "2.0.0",
+  "description": "Turns a long video into short vertical clips with animated captions for YouTube Shorts, TikTok and Instagram Reels. Claude finds the moments, you pick, and your computer cuts, renders and exports them.",
+  "author": {
+    "name": "AgriciDaniel"
+  },
   "license": "MIT",
-  "homepage": "https://github.com/AgriciDaniel/claude-shorts"
+  "homepage": "https://github.com/AgriciDaniel/claude-shorts",
+  "repository": "https://github.com/AgriciDaniel/claude-shorts",
+  "network": {
+    "hosts": [
+      "pypi.org",
+      "files.pythonhosted.org",
+      "registry.npmjs.org",
+      "remotion.media",
+      "storage.googleapis.com",
+      "huggingface.co",
+      "*.hf.co"
+    ]
+  }
 }
