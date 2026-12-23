@@ -112,8 +112,9 @@ class Extract(unittest.TestCase):
                     self.assertAlmostEqual(self.level(clip["clip"], second), frame, delta=2, msg=f"second {second}")
 
     def test_odd_sizes_can_be_encoded(self):
-        odd = self.tmp / "odd.webm"
-        ff("-t", "6", "-i", self.video, "-vf", "scale=65:37", "-c:v", "libvpx-vp9", "-pix_fmt", "yuv444p", "-c:a", "libvorbis", odd)
+        # Only encoders that the skill needs too: the ffmpeg of Homebrew has no libvorbis.
+        odd = self.tmp / "odd.mkv"
+        ff("-t", "6", "-i", self.video, "-vf", "scale=65:37", "-c:v", "libx264", "-pix_fmt", "yuv444p", "-c:a", "aac", odd)
         done = self.explicit(odd, {"id": 1, "start": 1, "end": 5})
         self.assertEqual(done.returncode, 0, done.stderr)
 
