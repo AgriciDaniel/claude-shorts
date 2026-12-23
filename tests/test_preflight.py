@@ -3,6 +3,7 @@
 Run: python3 -m unittest discover -s tests -v
 """
 import json
+import locale
 import os
 import shutil
 import subprocess
@@ -14,6 +15,18 @@ from pathlib import Path
 from setup_sandbox import ROOT, script
 
 NEEDED = ("ffmpeg", "ffprobe", "jq")
+
+
+def has_locale(name):
+    # Without it bash prints a warning and goes on with a decimal point, so the test would show nothing.
+    before = locale.setlocale(locale.LC_NUMERIC)
+    try:
+        locale.setlocale(locale.LC_NUMERIC, name)
+        return True
+    except locale.Error:
+        return False
+    finally:
+        locale.setlocale(locale.LC_NUMERIC, before)
 
 
 @unittest.skipIf(os.name == "nt", "the skill runs in WSL on Windows")
@@ -96,6 +109,7 @@ class Preflight(Case):
                 self.assertEqual((got["duration"], got["resolution"]), (2.52, "320,180"))
                 self.assertEqual((got["errors"], got["warnings"]), ([], []))
 
+    @unittest.skipUnless(has_locale("de_DE.UTF-8"), "the locale de_DE.UTF-8 is not installed")
     def test_comma_locale(self):
         got = self.check(self.clip("a.mp4"), LC_ALL="de_DE.UTF-8")
         self.assertEqual((got["duration"], got["warnings"]), (2.52, []))

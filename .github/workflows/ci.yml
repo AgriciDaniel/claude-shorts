@@ -42,13 +42,14 @@ jobs:
         with:
           node-version: "24"
 
-      - name: Install ffmpeg and jq
+      - name: Install ffmpeg, jq and a locale with a decimal comma
         run: |
           if [ "$RUNNER_OS" = macOS ]; then
             brew install ffmpeg jq
           else
             sudo apt-get update
-            sudo apt-get install -y --no-install-recommends ffmpeg jq
+            sudo apt-get install -y --no-install-recommends ffmpeg jq locales
+            sudo locale-gen de_DE.UTF-8
           fi
 
       - name: Install the Python packages
@@ -67,7 +68,7 @@ jobs:
         run: |
           # A test skips when a program is missing, so be sure that they are here.
           for tool in ffmpeg ffprobe jq node; do command -v "$tool"; done
-          python -c 'import cv2, faster_whisper'
+          python -c 'import cv2, faster_whisper, locale; locale.setlocale(locale.LC_ALL, "de_DE.UTF-8")'
           # The approval gate has its own step below: it needs pytest.
           printf '%s\n' test_*.py | grep -v '^test_approval_gate\.py$' | xargs -P 4 -I {} bash -c '
             code=0
